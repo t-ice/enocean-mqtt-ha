@@ -6,6 +6,11 @@
   the broker discards on a clean disconnect — and the add-on disconnects cleanly on every way out
   (stop, update, crash). Home Assistant therefore kept every device available while the add-on was
   not running. The daemon now publishes `offline` itself before it leaves the broker.
+- **Fix:** Encrypted devices (secure telegrams) never reached Home Assistant. Teach-in worked, but
+  every decrypted telegram failed with `'NoneType' object has no attribute 'isoformat'` because the
+  decrypted copy lost its receive time — and each failure re-dialled the transceiver, so telegrams
+  from other devices were missed too. Decrypted telegrams now keep their receive time and are
+  published normally. (#72)
 - **Fix:** Several inputs ended the whole add-on: a JSON command with a non-numeric value, `null`
   or a list; any command arriving while the transceiver was reconnecting (Pi reboot, ser2net
   restart); one device that could not be announced to Home Assistant. Now the bad field, the

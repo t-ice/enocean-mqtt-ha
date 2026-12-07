@@ -503,7 +503,11 @@ class EnoceanDaemon:
         sensor["rlc"] = dev.rlc  # advanced inbound rolling code
         self._notify_secure_state(sensor)  # durably persist it (overlay hook; no-op standalone)
         new_data = [inner_rorg, *inner_data, *packet.sender, packet.data[-1]]
-        return RadioPacket(PACKET.RADIO_ERP1, data=new_data, optional=packet.optional)
+        inner = RadioPacket(PACKET.RADIO_ERP1, data=new_data, optional=packet.optional)
+        # A new packet starts with received=None; carry the arrival time over, or `_DATE_` fails
+        # for every decrypted telegram (#72).
+        inner.received = packet.received
+        return inner
 
     def _notify_secure_state(self, sensor):
         """Tell the overlay a device's rolling code advanced, so it can persist it durably."""
