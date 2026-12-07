@@ -120,6 +120,7 @@ skipped. Search the **Log** for:
 | `Telegram not published: MQTT connection lost` | The broker went away while a telegram was being published. The add-on reconnects to the broker; the link to the stick stays up. | Nothing, if it only shows around a broker restart. |
 | `Discovery for <name> failed — the device is skipped` | This one device could not be announced to Home Assistant (the log shows why). All other devices work. | Open an issue with the log lines. |
 | `MQTT connection error (…); reconnecting in …s` with growing pauses | The broker keeps closing the connection right after it is made. | Wrong password? A second copy of the add-on (same client id) connected to the same broker? |
+| `Cannot write heartbeat file … — the container healthcheck will report unhealthy` | The add-on proves it is alive by touching a file every 15 s; it could not. The bridge itself keeps working, but the add-on shows as unhealthy and, with the **Watchdog** switch on, gets restarted. Logged once; `Heartbeat file … is writable again` when it recovers. | Open an issue with the log lines (the reason is in the message). |
 
 The counters `processing_errors` and `commands_dropped` on `bridge/stats` (and as diagnostic
 sensors on the bridge device) show how often the first two happened since the last start;

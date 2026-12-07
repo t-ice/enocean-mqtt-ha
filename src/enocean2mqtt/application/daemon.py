@@ -706,12 +706,27 @@ class EnoceanDaemon:
         path = os.environ.get(_HEARTBEAT_ENV)
         if not path:
             return
+        failing = False
         while True:
             try:
                 with open(path, "w", encoding="ascii") as fh:
                     fh.write(str(int(time.time())))
             except OSError as exc:
-                logger.debug("cannot write heartbeat file %s: %s", path, exc)
+                # Warn once per outage, not every 15 s: without the file the container healthcheck
+                # reports unhealthy, and with the Supervisor watchdog on that means restarts — this
+                # line is what explains them.
+                if not failing:
+                    logger.warning(
+                        "Cannot write heartbeat file %s: %s — the container healthcheck will "
+                        "report unhealthy",
+                        path,
+                        exc,
+                    )
+                failing = True
+            else:
+                if failing:
+                    logger.info("Heartbeat file %s is writable again", path)
+                failing = False
             await asyncio.sleep(_HEARTBEAT_INTERVAL)
 
     async def _shutdown_watcher(self):

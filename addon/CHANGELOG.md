@@ -1,5 +1,72 @@
 # Changelog
 
+## 1.1.0 — no more crashes on bad commands or link drops, real `offline` state, `sender: auto`
+
+- **Fix:** The bridge never reported `offline`. The state only existed as the MQTT last will, which
+  the broker discards on a clean disconnect — and the add-on disconnects cleanly on every way out
+  (stop, update, crash). Home Assistant therefore kept every device available while the add-on was
+  not running. The daemon now publishes `offline` itself before it leaves the broker.
+- **Fix:** Several inputs ended the whole add-on: a JSON command with a non-numeric value, `null`
+  or a list; any command arriving while the transceiver was reconnecting (Pi reboot, ser2net
+  restart); one device that could not be announced to Home Assistant. Now the bad field, the
+  command or the device is skipped with a log line and everything else keeps working. A command
+  sent while the stick is offline is dropped on purpose, not queued — a blind moving half a minute
+  late is worse. An error while handling one telegram skips that telegram instead of re-dialling
+  the transceiver.
+- **Fix:** A broker restart no longer disconnects the transceiver. Telegrams during the broker
+  pause used to be lost — for Eltako blinds a missed run-time telegram meant a wrong position until
+  the next end stop. The stick now stays connected, telegrams keep being decoded, and cover
+  positions are published again once the broker is back. After every broker reconnect all topics
+  are subscribed again (before, LEARN and per-device system topics were lost after a clean-session
+  reconnect).
+- **Fix:** A half-open link (the Pi lost power) blocked the add-on forever while it still showed
+  `online`. After 2 minutes without a packet the add-on now pings the stick (a local command, no
+  radio) and reconnects if it does not answer within 10 s.
+- **Fix:** A stray `0x55` byte with a junk length — e.g. right after a ser2net connect — held back
+  every telegram until up to 64 KB had arrived. The header CRC is now checked before the length is
+  trusted, so the stream resynchronises at once.
+- **Fix:** Transceiver answers are matched to commands by order. A radio telegram during the
+  handshake, or one lost answer, used to shift every later answer onto the wrong command (e.g. the
+  repeater setting read as the duty cycle) until the next reconnect. Every write now books its
+  answer, and an answer still missing after 5 s is dropped.
+- **Fix:** A Base ID arriving later than 10 s after start left the LEARN switch and the diagnostics
+  unpublished for the whole run; devices taught in at runtime got entities but no command
+  subscription until the next restart. Both now happen as soon as possible.
+- **Fix:** An unhandled error now exits with status 1 instead of 0, so the Supervisor watchdog
+  sees a failure rather than a clean stop. The container healthcheck now reads a heartbeat the
+  daemon writes from its event loop every 15 s, so a hung daemon turns unhealthy too, not only a
+  dead one. **Turn on the add-on's Watchdog switch** to have it restarted in either case.
+- **Fix:** `A5-20-04` (radiator valve) showed the room temperature scaled twice (20.0 °C appeared
+  as 11.6 °C), and its failure-code sensors (measurement error, battery empty, frost protection,
+  blocked valve, end point, no valve) could never turn on. `A5-13-06` (geographic position) showed
+  wrong coordinates (38.44° as 30.03°). On `A5-20-04` / `A5-20-06` a kept temperature was
+  truncated (21.4 → 21).
+- **Fix:** An MQTT password containing ` #` or ` ;` was cut off when the generated config file was
+  read. `secure_psk` is now masked in the debug log, like the MQTT password.
+- **New:** `sender: auto` in `devices.yaml`. Once the transceiver has reported its Base ID, the
+  add-on assigns the next free sender address, writes it back into `devices.yaml` (comments kept)
+  and logs it, so you can teach it into the actuator. It is assigned once and never re-used, even
+  after a device is removed (a removed actuator still obeys its old sender). Every configured
+  `sender` outside Base ID + 0…127 is now warned about at startup.
+- **New:** A device whose sender changes (corrected sender, replaced stick) keeps its unique id, so
+  its entities, history, cover position and rolling codes stay. Existing ids do not change.
+- **New:** Diagnostic sensors `processing_errors`, `commands_dropped` and "Transceiver responses
+  missed" on the bridge device (also on `bridge/stats`). Every new log line is listed in
+  *Troubleshooting → Connection and robustness messages*.
+- **Changed — check if you consume these directly:**
+  - `_DATE_` in the state payloads now carries its UTC offset, e.g.
+    `2026-11-14T20:41:14.578+01:00` instead of a naive local time. The add-on's own `last_seen`
+    sensor is unaffected.
+  - `A5-20-04`: `TMPFC` carries the failure code (not a bogus temperature) when `FL = 1`.
+    `A5-13-06`: `LAT(LSB)` / `LOT(LSB)` carry the raw byte (not a bogus angle). Both old values
+    were wrong.
+  - A hand-written `.conf` with a comment after a value (`key = value  # note`) now reads the
+    comment as part of the value. The file the add-on generates has none.
+- Dependency refresh: `cryptography` 50.0.2 (the AES/CMAC primitives behind secure telegrams) and
+  the pinned `uv` builder image 0.13.10 for the add-on build; the rest (`pytest`, `hypothesis`,
+  `ruff`, `types-pyyaml`, `github/codeql-action`) are dev/CI tooling with no effect on the shipped
+  add-on.
+
 ## 1.0.9 — window handles (F6-10-00) report their real position
 
 - **Fix:** Window handles using EEP `F6-10-00` (e.g. Hoppe SecuSignal / FHF) never showed the right
