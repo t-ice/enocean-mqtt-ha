@@ -267,6 +267,18 @@ class EnoceanDaemon:
         self._subscriptions[topic] = None
         await self._subscribe(topic)
 
+    async def subscribe_once(self, topic):
+        """Subscribe on the current connection only — not repeated after a reconnect.
+
+        For a short read of retained messages (overlay-facing); pair with :meth:`unsubscribe`.
+        """
+        await self._subscribe(topic)
+
+    async def unsubscribe(self, topic):
+        """Drop a subscription (and forget it for future reconnects)."""
+        self._subscriptions.pop(topic, None)
+        await self._mqtt.unsubscribe(topic)
+
     async def add_sensor(self, sensor):
         """Add a device at runtime (teach-in): decode its telegrams and accept its commands now.
 

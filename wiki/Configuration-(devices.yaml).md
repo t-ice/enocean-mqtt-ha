@@ -81,5 +81,14 @@ devices:
 > switch, open the window). In the **Log**, a `received:` line shows the id, e.g. `05:9E:D7:9A` →
 > write it as `0x059ED79A`. Turn it back off afterwards.
 
+### Removing or renaming a device
+
+Delete its entry (or change its `name`) and restart the add-on. Its entities disappear from (or are
+renamed in) Home Assistant, and — from version 1.1.1 — the add-on also clears the values it kept
+for the old name on the MQTT broker, so a later device with that name doesn't start with stale data.
+Renaming keeps the entities, their history and a cover's position. Topics left behind by versions
+before 1.1.1 are not known to the add-on any more; delete them once by hand, e.g. with MQTT Explorer
+(everything under `enocean2mqtt/<old name>`).
+
 See [[supported devices|Supported Devices]] for the model list and
 [[device examples|Examples]] for ready-made entries.

@@ -82,3 +82,7 @@ class AioMqttBus:
     async def subscribe(self, topic) -> None:
         if self._client is not None:
             await self._client.subscribe(topic)
+
+    async def unsubscribe(self, topic) -> None:
+        if self._client is not None:
+            await self._client.unsubscribe(topic)

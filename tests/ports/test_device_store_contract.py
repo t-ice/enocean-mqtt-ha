@@ -25,6 +25,15 @@ def check_device_store_contract(store):
     store.set_position(0x05010203, 42)
     assert store.get_position(0x05010203) == 42
 
+    # last-received telegram (date + RSSI) round-trips the same way, and survives a rediscovery.
+    assert store.get_last_seen(0x05010203) is None
+    store.set_last_seen(0x05010203, "2026-12-07T13:57:46.123+01:00", -64)
+    store.db_upsert_device(sensor, "UID1", "cfgtopics", ["sensor/UID1/config"])
+    assert store.get_last_seen(0x05010203) == {
+        "_DATE_": "2026-12-07T13:57:46.123+01:00",
+        "_RSSI_": -64,
+    }
+
     # removal is observable.
     store.db_remove_device_by_field("uid", "UID1")
     assert store.db_get_device_by_field("uid", "UID1") is None

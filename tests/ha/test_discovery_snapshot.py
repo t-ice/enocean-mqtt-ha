@@ -107,9 +107,10 @@ async def test_model_discovery_snapshot(ha):
         assert cfg["device"]["model"] == "FSR14 @FF94CEA0"
     # topic base = the model name with the /RORG suffix stripped
     assert pubs[expected_topics[1]]["state_topic"] == "enocean2mqtt/Licht_Kueche/f6"
-    # model-only override: rssi/last_seen read from the next MQTT level ("+")
-    assert pubs[expected_topics[3]]["state_topic"] == "enocean2mqtt/Licht_Kueche/+"
-    assert pubs[expected_topics[4]]["state_topic"] == "enocean2mqtt/Licht_Kueche/+"
+    # model-only override: rssi/last_seen read the bridge's dedicated '_ha/seen' topic (not '+',
+    # which replayed the per-RORG state topics in arbitrary order on every resubscribe)
+    assert pubs[expected_topics[3]]["state_topic"] == "enocean2mqtt/Licht_Kueche/_ha/seen"
+    assert pubs[expected_topics[4]]["state_topic"] == "enocean2mqtt/Licht_Kueche/_ha/seen"
 
     assert subs == [
         f"{prefix}button/enocean_eltako_fsr14_FF94CEA0_FFAE7C90_pairing/config/#",
