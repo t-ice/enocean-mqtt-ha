@@ -28,9 +28,8 @@ updates:
 
   # The pinned uv builder image in the add-on Dockerfile (FROM ghcr.io/astral-sh/uv:<ver>). The HA
   # base image is passed via `ARG BUILD_FROM`, not a FROM literal, so Dependabot can't track it —
-  # bump that one by hand in build.yaml (see CONTRIBUTING.md -> Dependencies). The same uv pin is
-  # duplicated in tools/package-addon.sh's generated Dockerfile, which Dependabot cannot see —
-  # move the two together.
+  # bump that one by hand in build.yaml (see CONTRIBUTING.md -> Dependencies). tools/package-addon.sh
+  # reads the uv pin from this Dockerfile, so a Dependabot bump here is all it takes.
   - package-ecosystem: docker
     directory: /addon
     schedule:

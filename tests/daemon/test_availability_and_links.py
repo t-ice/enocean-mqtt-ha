@@ -365,6 +365,29 @@ async def test_heartbeat_file_is_written_from_the_event_loop(tmp_path, monkeypat
     assert path.read_text().isdigit()
 
 
+async def test_unwritable_heartbeat_file_warns_once_then_reports_recovery(
+    tmp_path, monkeypatch, caplog
+):
+    # Without the file the healthcheck fails (and the Supervisor watchdog restarts the add-on), so
+    # the reason must be visible at the default log level — but once per outage, not every 15 s.
+    path = tmp_path / "missing-dir" / "alive"
+    monkeypatch.setenv("ENOCEAN2MQTT_HEARTBEAT_FILE", str(path))
+    monkeypatch.setattr(daemon_module, "_HEARTBEAT_INTERVAL", 0)
+    caplog.set_level(logging.INFO, logger="enocean2mqtt.application.daemon")
+    task = asyncio.create_task(_daemon()._heartbeat_task())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    path.parent.mkdir()
+    for _ in range(5):
+        await asyncio.sleep(0)
+    task.cancel()
+    warnings = [r for r in caplog.records if "Cannot write heartbeat file" in r.getMessage()]
+    assert len(warnings) == 1
+    assert warnings[0].levelno == logging.WARNING
+    assert any("writable again" in r.getMessage() for r in caplog.records)
+    assert path.read_text().isdigit()
+
+
 async def test_no_heartbeat_file_unless_configured(monkeypatch):
     monkeypatch.delenv("ENOCEAN2MQTT_HEARTBEAT_FILE", raising=False)
     await asyncio.wait_for(_daemon()._heartbeat_task(), timeout=1)  # returns at once

@@ -118,15 +118,13 @@ async def test_handshake_applies_configured_repeater():
     assert "repeater_set" in [e.kind for e in com._pending_cmd]
 
 
-def test_secure_packet_decrypts_to_inner(com):
-    """A configured secure device: a 0x31 telegram decrypts to the inner A5 telegram."""
+def _add_secure_sensor(com, **extra):
     from enocean2mqtt.domain.sensor import Sensor
-    from enocean2mqtt.protocol.constants import RORG
 
     com.sensors.append(
         Sensor.from_dict(
             {
-                "name": "sec",
+                "name": "enocean2mqtt/sec",
                 "address": 0x01020304,
                 "security": True,
                 "key": "456E4F6365616E20476D62482E313300",
@@ -135,14 +133,27 @@ def test_secure_packet_decrypts_to_inner(com):
                 "rorg": 0xA5,
                 "func": 0x07,
                 "type": 0x01,
+                **extra,
             }
         )
     )
+
+
+def _secure_packet():
+    from enocean2mqtt.protocol.constants import RORG
+
     # SEC_ENCAPS wire = enc(3EEAC4A2DF) + cmac(EAF20E); sender 01020304, status 00.
     wire = bytes.fromhex("3EEAC4A2DFEAF20E")
     data = [RORG.SEC_ENCAPS, *wire, 0x01, 0x02, 0x03, 0x04, 0x00]
     opt = [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x40, 0x00]  # subtel, broadcast dest, dBm, security
-    pkt = RadioPacket(1, data=data, optional=opt)
+    return RadioPacket(1, data=data, optional=opt)
+
+
+def test_secure_packet_decrypts_to_inner(com):
+    """A configured secure device: a 0x31 telegram decrypts to the inner A5 telegram."""
+    _add_secure_sensor(com)
+    pkt = _secure_packet()
+    pkt.received = object()  # stamped by _handle_enocean_packet before decryption
 
     inner = com._decrypt_secure_packet(pkt)
 
@@ -150,6 +161,22 @@ def test_secure_packet_decrypts_to_inner(com):
     assert inner.rorg == 0xA5
     assert list(inner.data[1:5]) == [0x08, 0x27, 0xFF, 0x80]  # decrypted inner DATA
     assert com.sensors[-1]["rlc"] == 0xC0FFEF  # rolling code advanced + persisted on the sensor
+    assert inner.received is pkt.received  # the arrival time survives decryption (#72)
+
+
+async def test_decrypted_secure_telegram_is_published_with_date(com):
+    """#72: every decrypted telegram failed on `_DATE_` (received=None) and was never published."""
+    # The Annex A.4 vector's inner A5 telegram has LRN=0 (a teach-in), which is only published with
+    # log_learn — that takes it through the full `_DATE_`/decode/publish path of a data telegram.
+    _add_secure_sensor(com, log_learn=True)
+    com._publish_mqtt = mock.AsyncMock()
+
+    await com._handle_enocean_packet(_secure_packet())
+
+    com._publish_mqtt.assert_awaited_once()
+    mqtt_json = com._publish_mqtt.await_args.args[1]
+    assert mqtt_json["_DATE_"]  # ISO timestamp of the arrival, not a crash
+    assert com._processing_errors == 0
 
 
 def test_secure_packet_unknown_sender_dropped(com):

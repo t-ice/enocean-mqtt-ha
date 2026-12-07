@@ -503,7 +503,11 @@ class EnoceanDaemon:
         sensor["rlc"] = dev.rlc  # advanced inbound rolling code
         self._notify_secure_state(sensor)  # durably persist it (overlay hook; no-op standalone)
         new_data = [inner_rorg, *inner_data, *packet.sender, packet.data[-1]]
-        return RadioPacket(PACKET.RADIO_ERP1, data=new_data, optional=packet.optional)
+        inner = RadioPacket(PACKET.RADIO_ERP1, data=new_data, optional=packet.optional)
+        # A new packet starts with received=None; carry the arrival time over, or `_DATE_` fails
+        # for every decrypted telegram (#72).
+        inner.received = packet.received
+        return inner
 
     def _notify_secure_state(self, sensor):
         """Tell the overlay a device's rolling code advanced, so it can persist it durably."""
@@ -706,12 +710,27 @@ class EnoceanDaemon:
         path = os.environ.get(_HEARTBEAT_ENV)
         if not path:
             return
+        failing = False
         while True:
             try:
                 with open(path, "w", encoding="ascii") as fh:
                     fh.write(str(int(time.time())))
             except OSError as exc:
-                logger.debug("cannot write heartbeat file %s: %s", path, exc)
+                # Warn once per outage, not every 15 s: without the file the container healthcheck
+                # reports unhealthy, and with the Supervisor watchdog on that means restarts — this
+                # line is what explains them.
+                if not failing:
+                    logger.warning(
+                        "Cannot write heartbeat file %s: %s — the container healthcheck will "
+                        "report unhealthy",
+                        path,
+                        exc,
+                    )
+                failing = True
+            else:
+                if failing:
+                    logger.info("Heartbeat file %s is writable again", path)
+                failing = False
             await asyncio.sleep(_HEARTBEAT_INTERVAL)
 
     async def _shutdown_watcher(self):
