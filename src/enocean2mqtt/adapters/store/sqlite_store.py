@@ -171,18 +171,24 @@ class SqliteDeviceStore:
                 device["position"] = position
                 self._write(device)
 
-    def get_last_seen(self, address):
-        """A device's persisted last-received ``{"_DATE_": …, "_RSSI_": …}`` (None if unknown)."""
-        device = self.db_get_device_by_address(address)
+    def get_last_seen(self, name):
+        """A device's persisted last-received ``{"_DATE_": …, "_RSSI_": …}`` (None if unknown).
+
+        Keyed by the device's stored name (a model device's base topic), not its address: several
+        rows may share an address (virtual devices, a model and an EEP entry for one device).
+        """
+        device = self.db_get_device_by_field("name", name)
         seen = device.get("last_seen") if device else None
         return dict(seen) if isinstance(seen, dict) else None
 
-    def set_last_seen(self, address, date, rssi):
-        """Persist a device's last-received telegram time and RSSI (keyed by EnOcean address)."""
-        for device in self._all():
-            if device.get("address") == address:
-                device["last_seen"] = {"_DATE_": date, "_RSSI_": rssi}
-                self._write(device)
+    def set_last_seen(self, name, date, rssi):
+        """Persist a device's last-received telegram time and RSSI; False if it has no row yet."""
+        device = self.db_get_device_by_field("name", name)
+        if not device:
+            return False
+        device["last_seen"] = {"_DATE_": date, "_RSSI_": rssi}
+        self._write(device)
+        return True
 
     def get_rlc(self, address):
         """Persisted secure rolling codes ``(rlc, rlc_snd)`` for a device (None each if unset)."""

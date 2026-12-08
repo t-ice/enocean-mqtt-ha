@@ -15,9 +15,14 @@
   values the add-on kept for it on the MQTT broker (state, cover position, travel time) stayed
   forever, and a later device with the same name started with that stale data. They are now
   cleared too — also for the old name when a device is renamed (the renamed device keeps its
-  entities, history and cover position). A name still used by another configured device is never
-  touched. Leftovers from earlier versions are not known to the add-on; delete them once by hand
-  (see *Configuration → Removing or renaming a device*).
+  entities, history and cover position). A name still used by another configured device, or by a
+  device set to `ignore`, is never touched. Not covered: channel topics such as
+  `enocean2mqtt/Wetter/ID…` (weather stations and other devices that group values by channel),
+  whose names the add-on does not keep. Leftovers from earlier versions are not known to the add-on
+  either; delete them once by hand (see *Configuration → Removing or renaming a device*).
+- **Fix:** If storing a model device's cover position or last-seen time failed (e.g. a full or
+  read-only disk), the telegram itself was not published either. It now is; the failure is logged
+  and counted in `processing_errors`.
 - **Changed:** One new retained topic per model device, `<device>/_ha/seen`, next to the existing
   `_ha/pos` / `_ha/shut_time`. Only relevant if you read the add-on's topics outside Home Assistant.
 

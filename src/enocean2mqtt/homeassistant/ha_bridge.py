@@ -115,6 +115,10 @@ class HomeAssistantBridge:
         # may annotate it at runtime without mutating the shared module constant.
         self._ha_mapping = copy.deepcopy(MAPPING)
 
+        # Every configured name, before expansion: ignored and unmapped model devices are left out
+        # of the expanded list, but their retained topics still belong to a configured device.
+        self._configured_names = {s.get("name") for s in sensors if s.get("name")}
+
         # Expand model-based sensors into per-RORG entity sensors + overlay EEP device_config.
         sensors = SensorExpander(self._ha_mapping).expand(sensors)
 
@@ -136,7 +140,7 @@ class HomeAssistantBridge:
         self._sender_range_checked = False
         self._learn_timer = None
         # '_ha/seen' seeding: model device topic -> address while their old state topics are read.
-        self._seen_migration: dict[str, int] = {}
+        self._seen_migration: dict[str, set[str]] = {}
         self._seen_migration_task = None
         self._sleep = asyncio.sleep  # injectable for tests
 
@@ -514,8 +518,9 @@ class HomeAssistantBridge:
 
     def _topics_in_use(self):
         """Every topic a configured device publishes to or owns: its name and, for a model device,
-        its base. A topic in here belongs to a live device and must never be cleared."""
-        in_use = set()
+        its base — including devices set to ``ignore`` and models missing from the mapping, which
+        the expanded sensor list leaves out. A topic in here must never be cleared."""
+        in_use = set(self._configured_names)
         for sensor in self._daemon.sensors:
             in_use.add(sensor.name)
             if sensor.model:
@@ -589,9 +594,10 @@ class HomeAssistantBridge:
         for set_position_template), so a separate HA number entity is unnecessary.
 
         Sits two levels below the device base for the same reason as the position topic: the bare
-        number is not a telegram, so delivering it to the device's ``state_topic='+'`` subscribers
-        (the cover plus the ``rssi``/``last_seen`` sensors) breaks all three of their value
-        templates. The legacy single-level topic is cleared so the broker stops replaying it.
+        number is not a telegram, so delivering it to the cover's ``state_topic='+'`` subscription
+        breaks its value template (and, up to 1.1.0, those of the ``rssi``/``last_seen`` sensors,
+        which also read ``+``). The legacy single-level topic is cleared so the broker stops
+        replaying it.
         """
         for sensor in self._daemon.sensors:
             if (
@@ -614,9 +620,9 @@ class HomeAssistantBridge:
         topics hold a stale POS — the dedicated topic is the only one HA reads for position.
 
         Also clears the legacy single-level ``/pos`` topic from 1.0.4. It sits one level below the
-        device base and is therefore matched by the ``state_topic='+'`` subscriptions of the cover
-        and of the ``rssi``/``last_seen`` sensors; while its retained payload survives, the broker
-        replays ``{"POS": n}`` into them on every resubscribe and each one logs a template error.
+        device base and is therefore matched by the cover's ``state_topic='+'`` subscription (and,
+        up to 1.1.0, by the ``rssi``/``last_seen`` sensors'); while its retained payload survives,
+        the broker replays ``{"POS": n}`` into it on every resubscribe and it logs a template error.
         """
         for sensor in self._daemon.sensors:
             if sensor.model in self._COVER_MODELS and sensor.rorg == 0xA5:
@@ -925,11 +931,11 @@ class HomeAssistantBridge:
     # ENOCEAN TO MQTT (last seen)
     # =============================================================================================
     def _model_devices(self):
-        """``{device topic: address}`` of every configured model device (one per device)."""
-        devices = {}
+        """``{device topic: {its per-RORG state topics}}`` of every configured model device."""
+        devices: dict[str, set[str]] = {}
         for sensor in self._daemon.sensors:
             if sensor.model and not sensor.ignore:
-                devices.setdefault(device_base_name(sensor.name), sensor.address)
+                devices.setdefault(device_base_name(sensor.name), set()).add(sensor.name)
         return devices
 
     async def _update_last_seen(self, sensor, mqtt_json):
@@ -941,73 +947,78 @@ class HomeAssistantBridge:
         date = mqtt_json.get("_DATE_")
         if date is None:
             return
-        await self._record_last_seen(
-            device_base_name(sensor.name), sensor.address, date, mqtt_json.get("_RSSI_")
-        )
+        await self._record_last_seen(device_base_name(sensor.name), date, mqtt_json.get("_RSSI_"))
 
-    async def _record_last_seen(self, device_topic, address, date, rssi):
-        self._devmgr.set_last_seen(address, date, rssi)
+    async def _record_last_seen(self, device_topic, date, rssi):
+        """Publish to '_ha/seen' and persist. A store failure (disk full, read-only) is logged:
+        it must not keep the telegram itself from being published."""
         await self._daemon.publish(
             device_topic + SEEN_SUBTOPIC,
             json.dumps({"_DATE_": date, "_RSSI_": rssi}),
             retain=True,
         )
+        try:
+            self._devmgr.set_last_seen(device_topic, date, rssi)
+        except Exception as exc:
+            logger.warning("Could not store last seen of %s: %s", device_topic, exc)
 
     async def _publish_last_seen(self):
         """On connect: re-publish each model device's stored last-seen to '_ha/seen'.
 
-        A device without a stored value (first start after the upgrade, or one that never sent)
-        is seeded once from its retained per-RORG state topics: they are subscribed briefly, the
-        newest ``_DATE_`` among them wins (:meth:`_intercept_seen_seed`). Without this, every
-        model device's ``last_seen``/``rssi`` would read "unknown" until its next telegram — days,
-        for an actuator that is rarely switched.
+        On the first connect after a start, a device without a stored value (first start after the
+        upgrade, or one that never sent) is seeded from its retained per-RORG state topics: they are
+        subscribed briefly and the newest ``_DATE_`` among them wins (:meth:`_intercept_seen_seed`).
+        Without this, every model device's ``last_seen``/``rssi`` would read "unknown" until its
+        next telegram — days, for an actuator that is rarely switched. Reconnects only re-publish:
+        a device with nothing to seed from would otherwise be re-read on every reconnect.
         """
+        seed = self._first_mqtt_connect
         if self._seen_migration_task is not None:
             self._seen_migration_task.cancel()
             self._seen_migration_task = None
         self._seen_migration = {}
-        for device_topic, address in self._model_devices().items():
-            stored = self._devmgr.get_last_seen(address)
+        for device_topic, state_topics in self._model_devices().items():
+            stored = self._devmgr.get_last_seen(device_topic)
             if stored and stored.get("_DATE_"):
                 await self._daemon.publish(
                     device_topic + SEEN_SUBTOPIC, json.dumps(stored), retain=True
                 )
-            else:
-                self._seen_migration[device_topic] = address
+            elif seed:
+                self._seen_migration[device_topic] = state_topics
         if not self._seen_migration:
             return
-        for device_topic in self._seen_migration:
-            await self._daemon.subscribe_once(device_topic + "/+")
-        self._seen_migration_task = asyncio.create_task(
-            self._end_seen_migration(list(self._seen_migration))
-        )
+        topics = sorted(t for state_topics in self._seen_migration.values() for t in state_topics)
+        for topic in topics:
+            await self._daemon.subscribe_once(topic)
+        self._seen_migration_task = asyncio.create_task(self._end_seen_migration(topics))
 
-    async def _end_seen_migration(self, device_topics):
+    async def _end_seen_migration(self, topics):
         """Drop the seeding subscriptions once the retained messages have had time to arrive."""
         try:
             await self._sleep(self._SEEN_MIGRATION_WINDOW)
         except asyncio.CancelledError:
             return
-        for device_topic in device_topics:
+        for topic in topics:
             try:
-                await self._daemon.unsubscribe(device_topic + "/+")
+                await self._daemon.unsubscribe(topic)
             except Exception as exc:  # broker gone: the session (and its subscriptions) is too
-                logger.debug("unsubscribe %s/+ failed: %s", device_topic, exc)
+                logger.debug("unsubscribe %s failed: %s", topic, exc)
         self._seen_migration = {}
         self._seen_migration_task = None
 
     async def _intercept_seen_seed(self, topic, payload):
-        """Claim a message on a model device's per-RORG state topic (``<device>/<x>``).
+        """Claim a message on a model device's own per-RORG state topic (``<device>/a5`` …).
 
         These arrive only through the seeding subscription of :meth:`_publish_last_seen` (the
-        bridge itself never subscribes them otherwise), so they are always claimed — never handed
-        to the command dispatcher. While seeding, a ``_DATE_`` newer than the stored one is taken.
+        bridge never subscribes them otherwise), so they are always claimed — never handed to the
+        command dispatcher. Only the device's own state topics count: another device configured
+        under its name (``<device>/Temp``) is not claimed and cannot seed it. While seeding, a
+        ``_DATE_`` newer than the stored one is taken.
         """
-        device_topic, _, leaf = topic.rpartition("/")
-        if not leaf or "/" in leaf or device_topic not in self._model_devices():
+        device_topic = topic.rpartition("/")[0]
+        if topic not in self._model_devices().get(device_topic, ()):
             return False
-        address = self._seen_migration.get(device_topic)
-        if address is None or not payload:
+        if device_topic not in self._seen_migration or not payload:
             return True
         try:
             data = json.loads(payload)
@@ -1016,9 +1027,9 @@ class HomeAssistantBridge:
         if not isinstance(data, dict):
             return True
         date = data.get("_DATE_")
-        stored = self._devmgr.get_last_seen(address) or {}
+        stored = self._devmgr.get_last_seen(device_topic) or {}
         if is_newer(date, stored.get("_DATE_")):
-            await self._record_last_seen(device_topic, address, date, data.get("_RSSI_"))
+            await self._record_last_seen(device_topic, date, data.get("_RSSI_"))
         return True
 
     # =============================================================================================
@@ -1055,10 +1066,10 @@ class HomeAssistantBridge:
         no longer override the fresh one.
 
         The topic deliberately sits *two* levels below the device base: MQTT's ``+`` matches exactly
-        one level, so ``<device>/_ha/pos`` is invisible to the ``+`` subscribers that share this
-        device — the cover itself plus the ``rssi`` and ``last_seen`` sensors (which get
-        ``state_topic='+'`` from ``mapping_lookup.apply_entity_override``). The single-level
-        ``<device>/pos`` used in 1.0.4 was delivered to all three, and none of their value templates
+        one level, so ``<device>/_ha/pos`` is invisible to the cover's ``+`` subscription. (Up to
+        1.1.0 the ``rssi`` and ``last_seen`` sensors read ``+`` too; they now read ``_ha/seen``.)
+        The single-level ``<device>/pos`` used in 1.0.4 was delivered to all three, and none of
+        their value templates
         can read ``{"POS": n}``: the cover logged "Payload is not supported", ``rssi`` missed
         ``_RSSI_``, and ``last_seen`` crashed in ``as_local(None)`` because ``_DATE_`` was absent.
         """

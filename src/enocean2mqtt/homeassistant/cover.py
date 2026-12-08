@@ -15,9 +15,10 @@ from __future__ import annotations
 #: Sub-topic (below the device base) carrying the retained absolute position HA reads.
 #:
 #: Two levels deep on purpose: MQTT's ``+`` matches exactly one level, so this topic stays invisible
-#: to the ``state_topic='+'`` subscribers on the same device (the cover itself plus the ``rssi`` and
-#: ``last_seen`` diagnostic sensors). ``POSITION_TOPIC`` must stay in sync with ``position_topic``
-#: in the FSB cover mappings — ``tests/ha/test_cover_position_publish.py`` asserts that.
+#: to the cover's ``state_topic='+'`` subscription (until 1.1.0 also the ``rssi`` and ``last_seen``
+#: sensors', which now read ``_ha/seen``). ``POSITION_TOPIC`` must stay in sync with
+#: ``position_topic`` in the FSB cover mappings — ``tests/ha/test_cover_position_publish.py``
+#: asserts that.
 POSITION_TOPIC = "_ha/pos"
 POSITION_SUBTOPIC = "/" + POSITION_TOPIC
 

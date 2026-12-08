@@ -381,7 +381,18 @@ class EnoceanDaemon:
     async def _publish_mqtt(self, sensor, mqtt_json):
         """Publish decoded packet content to MQTT (delegates to MqttPublisher)"""
         if self.overlay is not None:
-            await self.overlay.before_publish(sensor, mqtt_json)
+            # The overlay's extras (cover position, last seen) must never cost the telegram itself:
+            # a failing store write (disk full, read-only) used to drop the state publish too.
+            try:
+                await self.overlay.before_publish(sensor, mqtt_json)
+            except aiomqtt.MqttError:
+                raise
+            except Exception:
+                self._processing_errors += 1
+                logger.exception(
+                    "Overlay step for %s failed — publishing the telegram anyway",
+                    sensor.get("name", "?"),
+                )
         await self._publisher.publish(sensor, mqtt_json)
 
     async def _read_packet(self, packet, sensor):

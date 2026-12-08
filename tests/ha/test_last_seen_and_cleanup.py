@@ -102,9 +102,9 @@ async def test_model_telegram_publishes_seen_and_persists_it(ha, base, rorg):
         "_DATE_": NEW_AWARE,
         "_RSSI_": -61,
     }
-    address = ROLLO_ADDR if base == ROLLO else LICHT_ADDR
-    assert ha._devmgr.get_last_seen(address) == {"_DATE_": NEW_AWARE, "_RSSI_": -61}
-    assert ha._client.publish.await_args_list[-1].kwargs["retain"] is True
+    assert ha._devmgr.get_last_seen(base) == {"_DATE_": NEW_AWARE, "_RSSI_": -61}
+    seen_call = next(c for c in ha._client.publish.await_args_list if c.args[0].endswith("seen"))
+    assert seen_call.kwargs["retain"] is True
 
 
 async def test_eep_device_gets_no_seen_topic(ha):
@@ -116,42 +116,74 @@ async def test_eep_device_gets_no_seen_topic(ha):
 
 
 async def test_live_telegram_wins_over_an_earlier_stored_value(ha):
-    ha._devmgr.set_last_seen(ROLLO_ADDR, NEW_AWARE, -50)
+    ha._devmgr.set_last_seen(ROLLO, NEW_AWARE, -50)
     later = "2026-12-07T10:00:00.000001+01:00"
     await ha.before_publish(_sensor(ha, ROLLO, 0xF6), {"_RSSI_": -55, "_DATE_": later})
 
-    assert ha._devmgr.get_last_seen(ROLLO_ADDR)["_DATE_"] == later
+    assert ha._devmgr.get_last_seen(ROLLO)["_DATE_"] == later
+
+
+async def test_a_failing_store_write_still_publishes_seen(ha, caplog):
+    """Disk full / read-only DB: the telegram's '_ha/seen' still goes out, with a warning."""
+    ha._devmgr.set_last_seen = mock.Mock(side_effect=OSError("database or disk is full"))
+    await ha.before_publish(_sensor(ha, LICHT, 0xF6), {"_RSSI_": -61, "_DATE_": NEW_AWARE})
+
+    assert LICHT_SEEN in _published(ha)
+    assert "Could not store last seen" in caplog.text
+
+
+async def test_a_failing_overlay_step_never_drops_the_telegram(ha, caplog):
+    """Daemon guard: whatever the overlay's extras do, the decoded state is still published."""
+    ha.before_publish = mock.AsyncMock(side_effect=RuntimeError("boom"))
+    ha._daemon._publisher.publish = mock.AsyncMock()
+    sensor = _sensor(ha, LICHT, 0xF6)
+    await ha._daemon._publish_mqtt(sensor, {"_DATE_": NEW_AWARE})
+
+    ha._daemon._publisher.publish.assert_awaited_once()
+    assert ha._daemon._processing_errors == 1
+    assert "publishing the telegram anyway" in caplog.text
 
 
 # --- on connect: re-publish, or seed from the retained state topics ----------------------------
 
 
 async def test_connect_republishes_stored_seen_without_seeding(ha):
-    ha._devmgr.set_last_seen(ROLLO_ADDR, NEW_AWARE, -61)
-    ha._devmgr.set_last_seen(LICHT_ADDR, NEW_AWARE, -70)
+    ha._devmgr.set_last_seen(ROLLO, NEW_AWARE, -61)
+    ha._devmgr.set_last_seen(LICHT, NEW_AWARE, -70)
     await ha._publish_last_seen()
 
     assert json.loads(_published(ha)[ROLLO_SEEN]) == {"_DATE_": NEW_AWARE, "_RSSI_": -61}
     assert json.loads(_published(ha)[LICHT_SEEN]) == {"_DATE_": NEW_AWARE, "_RSSI_": -70}
-    assert not any(t.endswith("/+") for t in _subscribed(ha))
+    assert _subscribed(ha) == []
     assert ha._seen_migration_task is None
+
+
+async def test_seeding_subscribes_only_the_devices_own_state_topics(ha):
+    await ha._publish_last_seen()
+    assert sorted(_subscribed(ha)) == [f"{LICHT}/a5", f"{LICHT}/f6", f"{ROLLO}/a5", f"{ROLLO}/f6"]
 
 
 @pytest.mark.parametrize("newest_first", [True, False])
 async def test_seeding_takes_the_newest_retained_state_topic(ha, newest_first):
     """The bug itself: /a5 and /f6 replay in arbitrary order — the newest _DATE_ must win."""
     await ha._publish_last_seen()
-    assert f"{ROLLO}/+" in _subscribed(ha)
-    assert f"{LICHT}/+" in _subscribed(ha)
-
     old = (f"{ROLLO}/a5", json.dumps({"_RSSI_": -80, "_DATE_": OLD_NAIVE, "POS": 10}).encode())
     new = (f"{ROLLO}/f6", json.dumps({"_RSSI_": -57, "_DATE_": NEW_AWARE}).encode())
     for topic, payload in [new, old] if newest_first else [old, new]:
         assert await ha.intercept_inbound(topic, payload) is True  # claimed, never dispatched
 
-    assert ha._devmgr.get_last_seen(ROLLO_ADDR) == {"_DATE_": NEW_AWARE, "_RSSI_": -57}
+    assert ha._devmgr.get_last_seen(ROLLO) == {"_DATE_": NEW_AWARE, "_RSSI_": -57}
     seen = [c.args[1] for c in ha._client.publish.await_args_list if c.args[0] == ROLLO_SEEN]
     assert json.loads(seen[-1]) == {"_DATE_": NEW_AWARE, "_RSSI_": -57}
+
+
+async def test_another_device_under_the_models_name_cannot_seed_it(ha):
+    """An EEP device 'Rollo/Temp' next to the model 'Rollo' is not the model's state topic."""
+    await ha._publish_last_seen()
+    temp = json.dumps({"_RSSI_": -40, "_DATE_": NEW_AWARE, "TMP": 21.5}).encode()
+
+    assert await ha.intercept_inbound(f"{ROLLO}/Temp", temp) is False  # not claimed
+    assert ha._devmgr.get_last_seen(ROLLO) is None
 
 
 async def test_seeding_ignores_payloads_without_a_date(ha):
@@ -159,7 +191,7 @@ async def test_seeding_ignores_payloads_without_a_date(ha):
     for payload in (b"", b"not json", b"[1, 2]", json.dumps({"POS": 40}).encode()):
         assert await ha.intercept_inbound(f"{ROLLO}/a5", payload) is True
 
-    assert ha._devmgr.get_last_seen(ROLLO_ADDR) is None
+    assert ha._devmgr.get_last_seen(ROLLO) is None
     assert ROLLO_SEEN not in _published(ha)
 
 
@@ -168,18 +200,30 @@ async def test_seeding_ends_by_unsubscribing(ha):
     await ha._seen_migration_task
 
     unsubscribed = [c.args[0] for c in ha._client.unsubscribe.await_args_list]
-    assert sorted(unsubscribed) == sorted([f"{ROLLO}/+", f"{LICHT}/+"])
+    assert sorted(unsubscribed) == [f"{LICHT}/a5", f"{LICHT}/f6", f"{ROLLO}/a5", f"{ROLLO}/f6"]
     assert ha._seen_migration == {}
     # A late (queued) state message is still claimed, but no longer seeds anything.
     assert await ha.intercept_inbound(f"{ROLLO}/a5", json.dumps({"_DATE_": NEW_AWARE}).encode())
-    assert ha._devmgr.get_last_seen(ROLLO_ADDR) is None
+    assert ha._devmgr.get_last_seen(ROLLO) is None
 
 
 async def test_seeding_subscription_is_not_repeated_after_a_reconnect(ha):
     """subscribe_once: the daemon re-subscribes its permanent topics on every connect — the
     seeding read must not become one of them."""
     await ha._publish_last_seen()
-    assert f"{ROLLO}/+" not in ha._daemon._subscriptions
+    assert f"{ROLLO}/a5" not in ha._daemon._subscriptions
+
+
+async def test_a_reconnect_republishes_but_does_not_seed_again(ha):
+    """A device with nothing to seed from (never sent) is read once per start, not on every
+    broker reconnect."""
+    ha._first_mqtt_connect = False
+    ha._devmgr.set_last_seen(ROLLO, NEW_AWARE, -61)
+    await ha._publish_last_seen()
+
+    assert json.loads(_published(ha)[ROLLO_SEEN])["_DATE_"] == NEW_AWARE
+    assert _subscribed(ha) == []  # Licht has nothing stored, but is not re-read
+    assert ha._seen_migration_task is None
 
 
 @pytest.mark.parametrize(
@@ -188,19 +232,21 @@ async def test_seeding_subscription_is_not_repeated_after_a_reconnect(ha):
         f"{ROLLO}/a5/req",  # a command topic: two levels below the device base
         f"{TASTER}",  # an EEP device's state topic
         "enocean2mqtt/Unbekannt/a5",  # not a configured model device
+        f"{LICHT}/d2",  # not one of this model's RORGs
     ],
 )
-async def test_only_model_state_topics_are_claimed(ha, topic):
+async def test_only_a_models_own_state_topics_are_claimed(ha, topic):
     await ha._publish_last_seen()
     assert await ha.intercept_inbound(topic, b"{}") is False
 
 
 async def test_first_connect_publishes_seen_with_the_discovery(ha):
-    ha._devmgr.set_last_seen(ROLLO_ADDR, NEW_AWARE, -61)
+    ha._devmgr.set_last_seen(ROLLO, NEW_AWARE, -61)
     await ha._daemon._on_broker_connected()
 
     assert json.loads(_published(ha)[ROLLO_SEEN]) == {"_DATE_": NEW_AWARE, "_RSSI_": -61}
-    ha._seen_migration_task.cancel()  # Licht has nothing stored: its seeding read is running
+    assert f"{LICHT}/f6" in _subscribed(ha)  # Licht has nothing stored: seeded once
+    ha._seen_migration_task.cancel()
 
 
 def test_model_rssi_and_last_seen_read_the_seen_topic():
@@ -246,6 +292,31 @@ async def test_renamed_device_gets_the_old_names_topics_cleared(ha):
     assert not any(t.startswith(ROLLO + "/") for t in cleared)
     renamed = ha._devmgr.db_get_device_by_field("uid", "eltako_fsb14_FF94CE9C_FFAE7C81")
     assert renamed["name"] == ROLLO  # discovery stored the new name
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"model": "eltako/FSB14", "ignore": True},  # temporarily disabled
+        {"model": "eltako/GIBTESNICHT"},  # model missing from the mapping (not expanded)
+    ],
+)
+async def test_a_configured_but_unexpanded_model_device_is_not_cleared(entry):
+    """Ignored and unmapped model devices are left out of the expanded sensor list — but they are
+    still configured, so their retained data (e.g. a cover position) must survive."""
+    from enocean2mqtt.homeassistant.ha_bridge import HomeAssistantBridge
+
+    conf = {**CONF, "db_file": os.path.join(tempfile.mkdtemp(), "db.json")}
+    name = "enocean2mqtt/Pausiert"
+    ha = HomeAssistantBridge(conf, [{"name": name, "address": 0xFF94CE71, **entry}])
+    ha._client = mock.Mock()
+    ha._client.publish = mock.AsyncMock()
+    ha._devmgr.db_upsert_device(
+        {"name": name + "/a5", "address": 0xFF94CE71, "model": "eltako/fsb14"}, "eltako_fsb14_X"
+    )
+    await ha._sync_sensor_discovery()
+
+    assert not any(t.startswith(name) for t in _cleared(ha))
 
 
 async def test_a_name_still_in_use_is_never_cleared(ha):

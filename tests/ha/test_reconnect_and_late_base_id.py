@@ -84,7 +84,10 @@ async def test_reconnect_restores_every_subscription(bridge):
     await _connect(bridge, first)
     await _connect(bridge, second)  # broker restarted: fresh session, nothing remembered
 
-    assert set(_subscribed(first)) <= set(_subscribed(second))
+    # The first connect also reads the model's retained state topics once, to seed '_ha/seen';
+    # that one-shot read is deliberately not repeated. Every permanent subscription is.
+    one_shot = {PREFIX + "Rollo/a5", PREFIX + "Rollo/f6"}
+    assert set(_subscribed(first)) - one_shot <= set(_subscribed(second))
     topics = _subscribed(second)
     assert LEARN_REQ in topics
     assert PREFIX + "Rollo/a5/req/#" in topics and PREFIX + "Rollo/f6/req/#" in topics
