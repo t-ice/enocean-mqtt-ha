@@ -156,5 +156,9 @@ EEP (datasheet / label), then set the matching `eep:`. If it still looks wrong, 
   counts, skipped messages (`processing_errors`), commands dropped while the transceiver was offline
   (`commands_dropped`), writes the stick never acknowledged (`responses_missed`), and the transceiver's `base_id` + firmware version (handy to confirm the
   stick is talking).
+- `enocean2mqtt/<device>/_ha/seen` — retained `{"_DATE_": …, "_RSSI_": …}` of the last telegram
+  received from a `model:` device (Eltako); its *Last seen* and *RSSI* sensors read this topic. If a
+  model device shows "unknown" there right after updating to 1.1.1, it has never sent since — switch
+  it once.
 - `log_level: debug` logs every raw telegram (see the capture procedure in
   [[Supported Devices]]).

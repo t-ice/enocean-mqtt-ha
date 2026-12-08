@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.1 — Eltako "last seen" no longer jumps back after a restart, removed devices are cleaned up
+
+- **Fix:** The *Last seen* and *RSSI* sensors of Eltako `model:` devices (FSB14, FSR14, FUD14 …)
+  could jump back in time after a Home Assistant or broker restart — e.g. from 09:01 to 06:43. They
+  read the device's per-RORG state topics (`/a5`, `/f6`) through a wildcard; each is retained with
+  its own timestamp, and on every resubscribe the broker replays them in no particular order, so
+  the older one could win. These sensors now read a single topic, `<device>/_ha/seen`, written from
+  every received telegram, stored in the add-on's database and re-published on every connect. On
+  the first start after the update it is filled from the newest of the retained state topics, so
+  the sensors keep their value instead of reading "unknown" until the device next sends. EEP
+  devices (`eep:`) are unchanged.
+- **Fix:** Removing a device from `devices.yaml` deleted only its Home Assistant entities; the
+  values the add-on kept for it on the MQTT broker (state, cover position, travel time) stayed
+  forever, and a later device with the same name started with that stale data. They are now
+  cleared too — also for the old name when a device is renamed (the renamed device keeps its
+  entities, history and cover position). A name still used by another configured device, or by a
+  device set to `ignore`, is never touched. Not covered: channel topics such as
+  `enocean2mqtt/Wetter/ID…` (weather stations and other devices that group values by channel),
+  whose names the add-on does not keep. Leftovers from earlier versions are not known to the add-on
+  either; delete them once by hand (see *Configuration → Removing or renaming a device*).
+- **Fix:** If storing a model device's cover position or last-seen time failed (e.g. a full or
+  read-only disk), the telegram itself was not published either. It now is; the failure is logged
+  and counted in `processing_errors`.
+- **Changed:** One new retained topic per model device, `<device>/_ha/seen`, next to the existing
+  `_ha/pos` / `_ha/shut_time`. Only relevant if you read the add-on's topics outside Home Assistant.
+
 ## 1.1.0 — no more crashes on bad commands or link drops, real `offline` state, `sender: auto`
 
 - **Fix:** The bridge never reported `offline`. The state only existed as the MQTT last will, which

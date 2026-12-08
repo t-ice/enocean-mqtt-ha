@@ -11,6 +11,7 @@ import copy
 from abc import ABC, abstractmethod
 
 from enocean2mqtt.domain.sensor import device_base_name
+from enocean2mqtt.homeassistant.device_topics import SEEN_TOPIC
 
 
 class MappingLookup(ABC):
@@ -165,6 +166,8 @@ class ModelMappingLookup(MappingLookup):
         }
 
     def apply_entity_override(self, entity, cfg):
-        # Models read RSSI/last_seen from the next MQTT level.
+        # Models read RSSI/last_seen from the bridge's dedicated '_ha/seen' topic: the per-RORG
+        # state topics (/a5, /f6) each carry their own retained _DATE_/_RSSI_, and reading them
+        # through '+' let the older one win on every resubscribe.
         if str(entity.get("name")).lower() in ("rssi", "last_seen"):
-            cfg["state_topic"] = "+"
+            cfg["state_topic"] = SEEN_TOPIC

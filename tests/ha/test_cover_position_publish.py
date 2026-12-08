@@ -30,6 +30,7 @@ from enocean2mqtt.homeassistant.cover import (
     POSITION_TOPIC,
     SHUT_TIME_TOPIC,
 )
+from enocean2mqtt.homeassistant.device_topics import SEEN_TOPIC
 
 CONF = {
     "mqtt_host": "x",
@@ -163,7 +164,7 @@ async def test_on_connect_moves_shut_time_off_the_wildcard(ha):
     assert published[LEGACY_SHUT_TIME_TOPIC] == ""
 
 
-@pytest.mark.parametrize("topic", [POSITION_TOPIC, SHUT_TIME_TOPIC])
+@pytest.mark.parametrize("topic", [POSITION_TOPIC, SHUT_TIME_TOPIC, SEEN_TOPIC])
 def test_bridge_topics_are_invisible_to_the_state_wildcard(topic):
     """Every non-telegram topic the bridge publishes under a device must be >1 level below the
     device base: '+' matches exactly one level, and the cover / rssi / last_seen entities all
