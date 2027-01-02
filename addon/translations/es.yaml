@@ -34,6 +34,32 @@ configuration:
     description: >-
       Retransmite telegramas para más alcance: apagado (por defecto) o nivel 1/2. Se aplica al
       transceptor al iniciar; el nivel activo aparece como sensor de diagnóstico.
+  precise_position:
+    name: Posición exacta de persianas
+    description: >-
+      Guarda la posición de las persianas Eltako (FSB14, FSB61, FJ62) con exactitud en lugar de en
+      porcentajes enteros, de modo que los errores de redondeo ya no se acumulan. Ajustable por
+      dispositivo con precise_position. Desactivado por defecto.
+  run_time_sensor:
+    name: Sensor de tiempo de marcha
+    description: >-
+      Añade a cada persiana Eltako un sensor con la duración y el sentido del último movimiento;
+      útil para medir el tiempo de recorrido. Desactivado por defecto.
+  config_check:
+    name: Comprobación de la configuración
+    description: >-
+      Comprueba la lista de dispositivos al iniciar, registra las entradas que no pueden funcionar y
+      muestra su número como sensor. Desactivado por defecto.
+  device_stats:
+    name: Estadísticas por dispositivo
+    description: >-
+      Añade dos sensores a cada dispositivo: telegramas recibidos e intervalo medio. Desactivado por
+      defecto.
+  suggest_unknown:
+    name: Sugerir perfiles para dispositivos desconocidos
+    description: >-
+      Muestra los emisores desconocidos con posibles perfiles EEP y una plantilla para devices.yaml.
+      No se añade nada automáticamente. Desactivado por defecto.
   secure_psk:
     name: PSK de teach-in seguro (avanzado)
     description: >-

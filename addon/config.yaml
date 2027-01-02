@@ -45,6 +45,17 @@ schema:
   # Transceiver repeater: 'off' (default), or level '1'/'2' to re-broadcast telegrams for extra range.
   # Applied to the stick at startup; the current level shows as a diagnostic sensor.
   repeater: "list(off|1|2)?"
+  # --- Optional features, all off unless set to true (see the documentation) ---
+  # Keep cover positions exactly and calculate the drive time in the add-on.
+  precise_position: "bool?"
+  # Extra sensor per cover: duration and direction of the last run.
+  run_time_sensor: "bool?"
+  # Check the device list at startup and count the findings.
+  config_check: "bool?"
+  # Extra sensors per device: number of telegrams and average interval.
+  device_stats: "bool?"
+  # List unknown senders with possible EEP profiles.
+  suggest_unknown: "bool?"
   # --- Advanced (optional) ---
   # Pre-shared key (32 hex chars) for decrypting PSK-protected secure teach-ins. Only needed for
   # devices that ship a PSK-encrypted teach-in; most secure teach-ins send the key in the clear.

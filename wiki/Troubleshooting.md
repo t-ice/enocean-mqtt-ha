@@ -66,6 +66,8 @@ itself. Work through this in order:
 1. **Is the telegram arriving at all?** Set `log_level: debug`, restart, and trigger the device. A
    `received:` line with its address means the radio path works. Nothing at all → RF range, the wrong
    transceiver setting, or the device simply isn't transmitting.
+   From version 1.2.0 the option `suggest_unknown` lists such senders with possible profiles, see
+   [[Configuration (devices.yaml)]].
 2. **Is it declared?** An address not in `devices.yaml` (or with the wrong `eep`/`model`) logs
    *"message not interpretable"* / *"unknown sender"* and creates **no** entity. Add it with the right
    profile — see the *How to find your device's EEP* note in [[Supported Devices]].
@@ -122,6 +124,16 @@ skipped. Search the **Log** for:
 | `MQTT connection error (…); reconnecting in …s` with growing pauses | The broker keeps closing the connection right after it is made. | Wrong password? A second copy of the add-on (same client id) connected to the same broker? |
 | `Cannot write heartbeat file … — the container healthcheck will report unhealthy` | The add-on proves it is alive by touching a file every 15 s; it could not. The bridge itself keeps working, but the add-on shows as unhealthy and, with the **Watchdog** switch on, gets restarted. Logged once; `Heartbeat file … is writable again` when it recovers. | Open an issue with the log lines (the reason is in the message). |
 
+These messages come from the optional features (version 1.2.0), see [[Configuration (devices.yaml)]]:
+
+| Log message | Meaning | What to do |
+|---|---|---|
+| `Configuration check: <name>: …` | `config_check` found an entry that cannot work as intended; the text says why. | Correct the entry in `devices.yaml`. |
+| `The position of <cover> is not known yet, assuming it is closed` | A target between 1 and 99 was set before the cover reported an end position. | Drive it fully open or closed once. |
+| `The slat angle of <cover> is not known yet` | A partial angle was requested, but the angle is unknown. | Open or close the slats fully first. |
+| `Ignoring the retained command on <topic>` | A position or tilt command was published with the *retain* flag. It would move the cover again after every reconnect, so it is not executed. | Publish commands without *retain* and clear the topic. |
+| `Unknown device 0x…: possible profiles (a guess): …` | `suggest_unknown` received a sender that is not in `devices.yaml`. | If it is yours, add it. If it is a neighbour's, ignore it. |
+
 The counters `processing_errors` and `commands_dropped` on `bridge/stats` (and as diagnostic
 sensors on the bridge device) show how often the first two happened since the last start;
 `responses_missed` counts writes the stick never acknowledged.
@@ -148,6 +160,19 @@ and several `A5-10-xx` types differ only in which fields they carry. Double-chec
 EEP (datasheet / label), then set the matching `eep:`. If it still looks wrong, capture a telegram
 (procedure in [[Supported Devices]]) and open an issue with the raw bytes.
 
+## A cover stops a few percent off, or creeps with every command
+
+By default the position is kept in whole percent, so small rounding errors add up until the cover reaches
+an end position. From version 1.2.0 `precise_position` avoids that; `open_time` helps if the cover opens
+and closes at different speeds. See *Exact position, separate times and slat angle* in
+[[Supported Devices]].
+
+## The entity `silent` reports a problem
+
+The device has not sent for longer than its `max_silence`. Check battery and range. If it clears by
+itself again and again, the value is too short: use several times the usual interval, which
+`device_stats` shows. Time without a connection to the transceiver does not count.
+
 ## Diagnostics
 
 - `enocean2mqtt/bridge/state` — retained `online` / `offline` availability. It turns `offline`
@@ -160,5 +185,7 @@ EEP (datasheet / label), then set the matching `eep:`. If it still looks wrong, 
   received from a `model:` device (Eltako); its *Last seen* and *RSSI* sensors read this topic. If a
   model device shows "unknown" there right after updating to 1.1.1, it has never sent since — switch
   it once.
+- With `device_stats`, `max_silence`, `config_check` or `suggest_unknown` (version 1.2.0) there are more
+  diagnostic entities; all topics are listed in the add-on's *Documentation* tab.
 - `log_level: debug` logs every raw telegram (see the capture procedure in
   [[Supported Devices]]).

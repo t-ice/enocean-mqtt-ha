@@ -6,7 +6,7 @@ via markers and skip automatically when podman is unavailable.
 ## 1. Unit / component (default, no containers)
 
 ```bash
-pytest                                             # ~540 tests, ~1.5s
+pytest                                             # ~2150 tests, ~5s
 pytest --cov=src/enocean2mqtt --cov-report=term-missing   # enforces the 90% floor
 ```
 
@@ -15,10 +15,14 @@ matching, learn-filtering, UTE/base-id), the HA overlay (discovery sync, LEARN/t
 the sqlite store, transport `connect()` paths, config loading, and the
 `Sensor` value object. Coverage is enforced (`fail_under = 90`) only when run with `--cov`.
 
+`tests/regression/` replays a fixed scenario and compares every publish, subscription and sent telegram
+with `baseline_1_1_1.json`, recorded from version 1.1.1. It proves that optional features change nothing
+while they are off. Only update the recording for an intended change of the default behaviour.
+
 ## 2. Container integration (`-m integration`, needs podman)
 
 ```bash
-pytest -m integration          # ~20s after the first image build
+pytest -m integration          # ~2 min after the first image build
 ```
 
 Stands up the **real stack** with podman and tears it down after:
@@ -61,6 +65,13 @@ pointing at the broker so it auto-connects and ingests the daemon's discovery. A
 registered the resulting entities (read from the mounted `.storage/core.entity_registry` — no API
 auth needed). HA is pinned to a known version; the pre-seeded storage schema is version-sensitive,
 so treat this tier as best-effort and bump `HA_IMAGE` in `test_home_assistant.py` when upgrading.
+
+Both container tiers use host port 21883 for the broker. To run them at the same time, give one of them
+another port:
+
+```bash
+pytest -m integration & E2M_ITEST_MQTT_PORT=21884 pytest -m ha & wait
+```
 
 ## Add-on image build (local — no HA rebuild)
 
@@ -106,7 +117,8 @@ Supervisor rebuild stays the final check for that one wrinkle.
 - **On a published release** (`.github/workflows/release.yml`): the tag must be `v<x.y.z>` matching
   `addon/config.yaml` `version`; it then builds each arch natively, pushes
   `ghcr.io/t-ice/{arch}-enocean-mqtt-ha:<version>` (+ `latest`) to GHCR, and attaches a signed
-  build-provenance attestation. Auth is the built-in `GITHUB_TOKEN` — no secrets needed.
+  build-provenance attestation. Auth is the built-in `GITHUB_TOKEN` — no secrets needed. A beta
+  (`v<x.y.z>-beta.<N>`, matching `addon-beta/config.yaml`) goes out as a pre-release without `latest`.
 - **Cut a release**: bump `addon/config.yaml` `version` + add a `CHANGELOG` entry, commit, then create a
   GitHub Release tagged `v<x.y.z>`. Once images are published, set `image:` in `config.yaml` so store
   installs pull the prebuilt image instead of building on-device.

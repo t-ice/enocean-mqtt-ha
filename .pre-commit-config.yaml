@@ -51,7 +51,7 @@ repos:
       - id: trailing-whitespace
         exclude: '\.md$'
       - id: check-yaml
-        exclude: ^addon/(config|build)\.yaml$  # HA add-on schema uses custom !include-like tags
+        exclude: ^addon(-beta)?/(config|build)\.yaml$  # HA add-on schema uses custom !include-like tags
       - id: check-toml
       - id: check-merge-conflict
       - id: mixed-line-ending

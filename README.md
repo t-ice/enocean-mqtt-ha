@@ -91,6 +91,10 @@ the MQTT consumer; either side reconnecting does not tear down the other. See
    from the Supervisor `mqtt` service, or configure a broker explicitly.
 4. Start the add-on; entities appear in Home Assistant via MQTT discovery.
 
+**Beta versions** are a separate add-on in the same repository, *EnOcean MQTT for Home Assistant
+(Beta)*. Never run it together with the stable add-on — see
+[its documentation](addon-beta/DOCS.md) before switching.
+
 ## Configuration
 
 Add-on options (Configuration tab):
@@ -104,6 +108,7 @@ Add-on options (Configuration tab):
 | `secure_psk` | no | Pre-shared key (32 hex) for decrypting PSK-protected secure teach-ins. |
 | `mqtt_host` / `mqtt_port` / `mqtt_user` / `mqtt_pwd` | no | Explicit broker; unset ⇒ Supervisor `mqtt` service. |
 | `mqtt_ssl` / `mqtt_ssl_ca_certs` / `mqtt_ssl_certfile` / `mqtt_ssl_keyfile` / `mqtt_ssl_insecure` | no | TLS to the broker. Set `mqtt_ssl` true; give the CA (and, for mutual TLS, client cert/key) as paths under `/ssl` or `/config`. `mqtt_ssl_insecure` skips cert verification (testing only). |
+| `precise_position` / `run_time_sensor` / `config_check` / `device_stats` / `suggest_unknown` | no | Optional features, all off by default: exact cover position, cover run-time sensor, device list check, statistics per device, EEP suggestions for unknown senders. See [Optional features](https://t-ice.github.io/enocean-mqtt-ha/configuration/#optional-features). |
 | `log_level` | no | `error`, `warning`, `info` (default) or `debug`. `debug` also logs every raw telegram. |
 | `log_file` | no | Daemon log path (default `/config/enocean2mqtt/enocean2mqtt.log`). |
 | `send_interval_ms` | no | Min ms between transmitted telegrams so command bursts aren't dropped (default `100` ≈ the EnOcean RX maturity time; `0` disables). |

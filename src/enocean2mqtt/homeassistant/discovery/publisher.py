@@ -19,13 +19,24 @@ logger = logging.getLogger("enocean2mqtt.homeassistant.discovery")
 
 
 class DiscoveryPublisher:
-    def __init__(self, gateway, devmgr, ha_mapping, discovery_prefix, dev_name_in_entity, decorate):
+    def __init__(
+        self,
+        gateway,
+        devmgr,
+        ha_mapping,
+        discovery_prefix,
+        dev_name_in_entity,
+        decorate,
+        customize=None,
+    ):
         self._gateway = gateway
         self._devmgr = devmgr
         self._mapping = ha_mapping
         self._prefix = discovery_prefix
         self._dev_name_in_entity = dev_name_in_entity
         self._decorate = decorate
+        # Optional hook (sensor, entities): lets opt-in features adapt a device's entity list.
+        self._customize = customize
 
     def build_discovery(self, sensor, lookup, dev_uid=None):
         """Pure: build ``(dev_uid, [(cfgtopic, config), ...])`` for *sensor*. No I/O.
@@ -50,6 +61,8 @@ class DiscoveryPublisher:
         if not is_virtual:
             device_map += copy.deepcopy(self._mapping["common"]["rssi"])
             device_map += copy.deepcopy(self._mapping["common"]["date"])
+            if self._customize is not None:
+                self._customize(sensor, device_map)
 
         address = format_address(sensor.address)
         try:

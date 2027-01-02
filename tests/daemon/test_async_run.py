@@ -358,6 +358,7 @@ async def test_ute_teach_in_notifies_overlay(com):
     com._transport.send = mock.AsyncMock()
     com.overlay = mock.Mock()
     com.overlay.on_teach_in = mock.AsyncMock()
+    com.overlay.on_unknown_sender = mock.AsyncMock()
 
     await com._handle_enocean_packet(pkt)
 

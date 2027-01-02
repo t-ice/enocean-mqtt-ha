@@ -85,7 +85,8 @@ def stack(addon_image, tmp_path_factory):
     # Workspace under the repo so podman (macOS) can bind-mount it.
     work = REPO / "tests" / "integration" / ".tmp" / tag
     work.mkdir(parents=True, exist_ok=True)
-    host_mqtt_port = 21883
+    # Overridable, so `-m integration` and `-m ha` can run side by side in two processes.
+    host_mqtt_port = int(os.environ.get("E2M_ITEST_MQTT_PORT", "21883"))
 
     def cleanup():
         for n in names.values():

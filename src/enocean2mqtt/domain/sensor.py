@@ -38,6 +38,11 @@ _CONFIG_FIELDS = (
     "persistent",
     "ignore",
     "shut_time",
+    "open_time",
+    "tilt_time",
+    "precise_position",
+    "run_time_sensor",
+    "max_silence",
     "virtual",
     "security",
     "key",
@@ -45,6 +50,14 @@ _CONFIG_FIELDS = (
     "slf",
     "key_snd",
     "rlc_snd",
+)
+# Per-device settings of opt-in features, handed on to every sensor a model device expands into.
+OPTIONAL_FEATURE_KEYS = (
+    "open_time",
+    "tilt_time",
+    "precise_position",
+    "run_time_sensor",
+    "max_silence",
 )
 # Runtime scratch set/cleared per send by the inbound router (not configuration).
 _RUNTIME_FIELDS = ("learn", "raw_data", "data")
@@ -57,6 +70,11 @@ def device_base_name(name: str) -> str:
     to the device as a whole (discovery, position, travel time) hangs off the part before it.
     """
     return name.rsplit("/", 1)[0]
+
+
+def owner_topic(sensor) -> str:
+    """The base topic of the device *sensor* belongs to (model devices: without ``/<rorg>``)."""
+    return device_base_name(sensor.name) if sensor.model else sensor.name
 
 
 class Sensor(MutableMapping):
@@ -162,7 +180,7 @@ class Sensor(MutableMapping):
         return self._d.get("ignore")
 
     @property
-    def shut_time(self) -> int | None:
+    def shut_time(self) -> float | None:
         return self._d.get("shut_time")
 
     @property

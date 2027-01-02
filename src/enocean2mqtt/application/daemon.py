@@ -194,6 +194,8 @@ class EnoceanDaemon:
         self._probe_timeout = _PROBE_TIMEOUT
         self._watchdog_tick = _WATCHDOG_TICK
         self._last_rx = self._clock()
+        # Since when the transceiver link is up (monotonic); None while it is down.
+        self._transceiver_up_since: float | None = None
 
         # async coordination state
         self._shutdown = asyncio.Event()
@@ -290,6 +292,15 @@ class EnoceanDaemon:
         await self.subscribe(sensor.name + "/req/#")
         return sensor
 
+    async def command(self, topic, fields):
+        """Execute a device command like one received on *topic* (``<sensor>/req``)."""
+        await self._inbound.handle_json(topic, fields)
+
+    @property
+    def transceiver_up_since(self) -> float | None:
+        """``time.monotonic()`` of the current transceiver connection; None while disconnected."""
+        return self._transceiver_up_since
+
     @property
     def bus(self):
         """The MQTT gateway (message bus) this daemon publishes/subscribes through."""
@@ -324,7 +335,7 @@ class EnoceanDaemon:
         if self.overlay is not None:
             await self.overlay.after_connect()
 
-    async def _handle_mqtt(self, topic, payload):
+    async def _handle_mqtt(self, topic, payload, retain=False):
         """Handle one PUBLISH message; an error in it is logged and skipped, never fatal.
 
         Payloads come from automations and templates. Before this guard, one malformed command
@@ -332,17 +343,19 @@ class EnoceanDaemon:
         errors (``MqttError``) still propagate, so the reconnect loop keeps working.
         """
         try:
-            await self._dispatch_mqtt(topic, payload)
+            await self._dispatch_mqtt(topic, payload, retain)
         except aiomqtt.MqttError:
             raise
         except Exception:
             self._processing_errors += 1
             logger.exception("Error handling MQTT message on %s — message ignored", topic)
 
-    async def _dispatch_mqtt(self, topic, payload):
+    async def _dispatch_mqtt(self, topic, payload, retain=False):
         """Dispatch a PUBLISH message received from the MQTT server."""
         # An overlay may claim a message (e.g. HA system/discovery-delete topics) before dispatch.
-        if self.overlay is not None and await self.overlay.intercept_inbound(topic, payload):
+        if self.overlay is not None and await self.overlay.intercept_inbound(
+            topic, payload, retain
+        ):
             return
         logger.debug("Got MQTT message: %s", topic)
         if payload is not None and len(payload) > _MAX_MQTT_PAYLOAD:
@@ -632,6 +645,8 @@ class EnoceanDaemon:
                 enocean2mqtt.protocol.utils.to_hex_string(packet.sender),
                 hex(packet.rorg),
             )
+            if self.overlay is not None and hasattr(self.overlay, "on_unknown_sender"):
+                await self.overlay.on_unknown_sender(packet)
             return
 
         # The EnOcean library defaults learn=True; only 1BS/4BS carry a real learn bit. VLD devices
@@ -765,7 +780,9 @@ class EnoceanDaemon:
         """Handle the broker side: announce availability, subscribe, consume inbound messages."""
         await self._on_broker_connected()
         async for message in self._client.messages:
-            await self._handle_mqtt(message.topic.value, message.payload)
+            await self._handle_mqtt(
+                message.topic.value, message.payload, retain=bool(getattr(message, "retain", False))
+            )
 
     def _build_stats(self, window_seconds):
         """Assemble the bridge/stats health document (window_seconds → telegrams_per_min)."""
@@ -812,11 +829,18 @@ class EnoceanDaemon:
             now = time.monotonic()
             try:
                 payload = self._build_stats(now - last)
+                if self.overlay is not None and hasattr(self.overlay, "extra_stats"):
+                    payload.update(self.overlay.extra_stats())
                 await self._publish(self._bridge_stats_topic, json.dumps(payload), retain=True)
             except Exception as exc:
                 logger.warning("failed to publish bridge stats: %s", exc)
             self._telegrams_window = 0
             last = now
+            if self.overlay is not None and hasattr(self.overlay, "on_stats_tick"):
+                try:
+                    await self.overlay.on_stats_tick()
+                except Exception as exc:
+                    logger.warning("failed to publish device diagnostics: %s", exc)
             # Sleep one interval, but wake immediately on shutdown; a timeout means "publish again".
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._shutdown.wait(), timeout=_STATS_INTERVAL)
@@ -831,6 +855,7 @@ class EnoceanDaemon:
                 await self._transport.connect()
                 connected_at = self._clock()
                 self._last_rx = self._clock()
+                self._transceiver_up_since = time.monotonic()
                 watchdog = asyncio.create_task(self._liveness_watchdog())
                 await self._startup_handshake()
                 async for packet in self._transport.read_packets():
@@ -841,6 +866,7 @@ class EnoceanDaemon:
             except Exception:
                 logger.exception("unexpected transceiver error")
             finally:
+                self._transceiver_up_since = None
                 if watchdog is not None:
                     watchdog.cancel()
                     # wait() (unlike awaiting the task) neither raises the watchdog's

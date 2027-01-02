@@ -9,6 +9,7 @@ sensor dicts the rest of the daemon consumes.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 
@@ -43,6 +44,11 @@ KNOWN_KEYS = {
     "model",
     "sender",
     "shut_time",
+    "open_time",
+    "tilt_time",
+    "precise_position",
+    "run_time_sensor",
+    "max_silence",
     "ignore",
     "command",
     "channel",
@@ -64,6 +70,16 @@ KNOWN_KEYS = {
 }
 
 
+# Settings of opt-in features: an unusable value is reported and ignored, never fatal.
+# Numbers with their allowed range (seconds; max_silence: minutes).
+_OPTIONAL_NUMBERS = {
+    "open_time": (0.1, 6553.5),
+    "tilt_time": (0.1, 10.0),
+    "max_silence": (1, 525600),
+}
+_OPTIONAL_FLAGS = {"precise_position", "run_time_sensor"}
+
+
 def eep_to_rft(eep: str) -> tuple[int, int, int]:
     """'A5-13-01' -> (0xA5, 0x13, 0x01)."""
     m = _EEP_RE.match(eep)
@@ -81,9 +97,49 @@ def is_auto_sender(value) -> bool:
     return isinstance(value, str) and value.strip().lower() == AUTO_SENDER
 
 
+def _number(value) -> int | float:
+    """A number as written: ``24``, ``24.5``, ``"0x40"`` or ``"24.5"``; whole numbers as int."""
+    if isinstance(value, str):
+        try:
+            return int(value, 0)
+        except ValueError:
+            pass
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value!r}")
+    return int(number) if number.is_integer() else number
+
+
+def _optional_setting(name: str, key: str, value):
+    """The value of an opt-in feature's key, or None (with a warning) if it can't be used."""
+    if key in _OPTIONAL_FLAGS:
+        flag = {"true": True, "1": True, "false": False, "0": False}.get(str(value).lower())
+        if flag is None:
+            logger.warning("device %r: ignoring %s: %r (expected true or false)", name, key, value)
+        return flag
+    low, high = _OPTIONAL_NUMBERS[key]
+    try:
+        number = None if isinstance(value, bool) else _number(value)
+    except (TypeError, ValueError):
+        number = None
+    if number is None or not low <= number <= high:
+        logger.warning(
+            "device %r: ignoring %s: %r (expected a number from %s to %s)",
+            name,
+            key,
+            value,
+            low,
+            high,
+        )
+        return None
+    return number
+
+
 def _coerce(key: str, value):
     if key in STRING_KEYS:
         return str(value)
+    if key == "shut_time":
+        return _number(value)
     if isinstance(value, str):
         return int(value, 0)  # accepts "0xFF94CE9C" and decimal
     return int(value)
@@ -136,6 +192,11 @@ def device_to_sensor(device: dict, mqtt_prefix: str) -> Sensor:
             # Resolved after the transceiver reported its Base ID (see the HA bridge). The bare name
             # is kept so the assigned address can be written back to exactly this entry.
             sensor["sender_auto"] = str(device["name"])
+            continue
+        if key in _OPTIONAL_FLAGS or key in _OPTIONAL_NUMBERS:
+            setting = _optional_setting(str(device["name"]), key, value)
+            if setting is not None:
+                sensor[key] = setting
             continue
         coerced = _coerce(key, value)
         if key in ("address", "sender") and not 0 <= coerced <= 0xFFFFFFFF:

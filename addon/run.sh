@@ -115,6 +115,10 @@ bashio::log.info "use_dev_name_in_entity = ${USE_DEV_NAME_IN_ENTITY} (auto from 
   echo "send_interval_ms      = $(bashio::config 'send_interval_ms' '100')"
   echo "repeater              = $(bashio::config 'repeater' 'off')"
   bashio::config.has_value 'secure_psk' && echo "secure_psk            = $(bashio::config 'secure_psk')"
+  # Optional features (written only when set; all off by default)
+  for feature in precise_position run_time_sensor config_check device_stats suggest_unknown; do
+    bashio::config.has_value "${feature}" && echo "${feature} = $(bashio::config "${feature}")"
+  done
   echo "overlay               = HA"
   echo "db_file               = ${DB_FILE}"
   echo "ha_dev_name_in_entity = ${USE_DEV_NAME_IN_ENTITY}"
