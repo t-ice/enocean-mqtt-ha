@@ -106,7 +106,8 @@ Supervisor rebuild stays the final check for that one wrinkle.
 - **On a published release** (`.github/workflows/release.yml`): the tag must be `v<x.y.z>` matching
   `addon/config.yaml` `version`; it then builds each arch natively, pushes
   `ghcr.io/t-ice/{arch}-enocean-mqtt-ha:<version>` (+ `latest`) to GHCR, and attaches a signed
-  build-provenance attestation. Auth is the built-in `GITHUB_TOKEN` — no secrets needed.
+  build-provenance attestation. Auth is the built-in `GITHUB_TOKEN` — no secrets needed. A beta
+  (`v<x.y.z>-beta.<N>`, matching `addon-beta/config.yaml`) goes out as a pre-release without `latest`.
 - **Cut a release**: bump `addon/config.yaml` `version` + add a `CHANGELOG` entry, commit, then create a
   GitHub Release tagged `v<x.y.z>`. Once images are published, set `image:` in `config.yaml` so store
   installs pull the prebuilt image instead of building on-device.

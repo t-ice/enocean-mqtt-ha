@@ -91,6 +91,10 @@ the MQTT consumer; either side reconnecting does not tear down the other. See
    from the Supervisor `mqtt` service, or configure a broker explicitly.
 4. Start the add-on; entities appear in Home Assistant via MQTT discovery.
 
+**Beta versions** are a separate add-on in the same repository, *EnOcean MQTT for Home Assistant
+(Beta)*. Never run it together with the stable add-on — see
+[its documentation](addon-beta/DOCS.md) before switching.
+
 ## Configuration
 
 Add-on options (Configuration tab):
