@@ -33,10 +33,16 @@ replaced your transceiver in the past: entities could then be created a second t
 
 ## Going back
 
-1. Stop the beta add-on and turn off its **Start on boot** and **Watchdog** switches.
-2. Start the stable add-on and turn its switches on again.
-3. Drive every cover fully open or closed once: the stable add-on still has the positions from before
-   the switch. Options in `devices.yaml` that only the beta knows are ignored with a warning.
+1. Switch the optional features off while the beta is still in use: in its options, and by removing
+   `open_time`, `tilt_time`, `precise_position`, `run_time_sensor` and `max_silence` from
+   `devices.yaml`. Change any decimal `shut_time` back to a whole number: the stable add-on may not
+   start with one.
+2. Restart the beta once. It now removes the additional entities; the stable add-on does not know
+   them, so they would otherwise stay in Home Assistant with their last value.
+3. Stop the beta add-on and turn off its **Start on boot** and **Watchdog** switches.
+4. Start the stable add-on and turn its switches on again.
+5. Drive every cover fully open or closed once: the stable add-on still has the positions from before
+   the switch.
 
 Found a problem? Please [open an issue](https://github.com/t-ice/enocean-mqtt-ha/issues/new/choose) and
 mention the beta version.

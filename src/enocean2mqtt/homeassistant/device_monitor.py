@@ -115,18 +115,25 @@ class DeviceMonitor:
                 }
             )
 
-    async def on_telegram(self, sensor):
-        base = owner_topic(sensor)
-        device = self._devices.get(base)
+    def record(self, sensor) -> bool:
+        """Count a telegram; True if the silence warning changed (then :meth:`publish_silent`)."""
+        device = self._devices.get(owner_topic(sensor))
         if device is None:
-            return
+            return False
         now = self._clock()
         if device.count == 0:
             device.first = now
         device.count += 1
         device.last = now
         device.changed = True
-        await self._set_silent(base, device, False)
+        if device.max_silence is None or device.silent is False:
+            return False
+        device.silent = False
+        return True
+
+    async def publish_silent(self, sensor):
+        base = owner_topic(sensor)
+        await self._publish_silent(base, self._devices[base])
 
     async def tick(self):
         """Once a minute: publish changed statistics, find devices silent for too long."""
@@ -141,8 +148,9 @@ class DeviceMonitor:
             if device.max_silence is None or link_up_since is None:
                 continue
             heard = link_up_since if device.last is None else max(device.last, link_up_since)
-            if now - heard >= device.max_silence:
-                await self._set_silent(base, device, True)
+            if now - heard >= device.max_silence and not device.silent:
+                device.silent = True
+                await self._publish_silent(base, device)
 
     async def republish(self):
         """After a (re)connect: states the broker may have missed."""
@@ -151,11 +159,6 @@ class DeviceMonitor:
                 await self._publish_silent(base, device)
             if device.stats and device.count:
                 await self._daemon.publish(base + STATS_SUBTOPIC, device.payload(), retain=True)
-
-    async def _set_silent(self, base, device, silent):
-        if device.max_silence is not None and device.silent is not silent:
-            device.silent = silent
-            await self._publish_silent(base, device)
 
     async def _publish_silent(self, base, device):
         await self._daemon.publish(

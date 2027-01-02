@@ -15,6 +15,7 @@ No DB, no MQTT: everything here is unit-testable on its own.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 UP = 1
@@ -158,9 +159,9 @@ def _tilt_after(tilt, run, tilt_time):
 def plan_position(state: CoverState, target: float, options: CoverOptions) -> Move:
     """The command that brings the cover to *target* percent."""
     if target <= 0 or target >= 100:
-        end = 0.0 if target <= 0 else 100.0
-        # A full run ends in the reported end position, which also clears any accumulated error.
-        return STOP if state.position == end else Move(UP if end else DOWN)
+        # Always a full run, even if the cover seems to be there: a calculated position is cut off
+        # at 0/100, so only the actuator's end position report proves it (and clears any error).
+        return Move(DOWN if target <= 0 else UP)
     position = state.position or 0.0
     if shown(position) == shown(target):
         return STOP
@@ -182,7 +183,10 @@ def plan_tilt(state: CoverState, target: float, options: CoverOptions) -> Move |
         step = 100.0 if target >= 100 else -100.0
     else:
         step = target - state.tilt
-    tenths = _tenths(step, options.tilt_time)
+    if 0 < target < 100:
+        tenths = _tenths(step, options.tilt_time)
+    else:  # rounded up, so that the slats really end up fully turned
+        tenths = math.ceil(abs(step) * options.tilt_time / 10 - 1e-6)
     return Move(UP if step > 0 else DOWN, tenths) if tenths else None
 
 

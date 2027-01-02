@@ -465,6 +465,7 @@ class HomeAssistantBridge:
         await self._publish_cover_shut_times()
         await self._publish_cover_positions()
         await self._covers.republish()
+        await self._monitor.republish()  # telegrams may have arrived before the broker did
         await self._publish_last_seen()
         self._first_mqtt_connect = False
         # Only after the flag flips: a Base ID arriving from here on is handled by the late task,
@@ -509,11 +510,14 @@ class HomeAssistantBridge:
     async def before_publish(self, sensor, mqtt_json):
         """For shutter/blind models, derive + persist an absolute cover position (POS); for every
         model device, record the telegram's time + RSSI on its dedicated '_ha/seen' topic."""
+        heard_again = self._monitor.record(sensor)  # first: a failing publish must not lose it
         if sensor.model in self._COVER_MODELS:
             await self._update_cover_position(sensor, mqtt_json)
+            await self._covers.publish_state(sensor, mqtt_json)
         if sensor.model:
             await self._update_last_seen(sensor, mqtt_json)
-        await self._monitor.on_telegram(sensor)
+        if heard_again:
+            await self._monitor.publish_silent(sensor)
 
     # =============================================================================================
     # DISCOVERY
@@ -1181,7 +1185,7 @@ class HomeAssistantBridge:
         (see :meth:`_publish_cover_position`).
         """
         address = sensor.address
-        exact_pos = await self._covers.on_telegram(sensor, mqtt_json)
+        exact_pos = self._covers.on_telegram(sensor, mqtt_json)
         if self._covers.options(sensor).precise:
             if exact_pos is not None:
                 mqtt_json["POS"] = exact_pos

@@ -1,7 +1,9 @@
 """The opt-in diagnostics: configuration check, device statistics, silence warning."""
 
 import json
+from unittest import mock
 
+import aiomqtt
 import pytest
 from tests.ha.test_cover_features import Rig
 from tests.regression.scenario import P, record, telegram
@@ -141,6 +143,27 @@ async def test_no_silence_warning_because_of_the_transceiver(tmp_path, clock):
     clock.now += 1
     await rig.bridge.on_stats_tick()
     assert rig.retained[f"{P}Blind/_ha/silent"] == "ON"
+
+
+async def test_warning_is_cleared_if_heard_before_the_first_connect(tmp_path, clock):
+    rig = Rig(tmp_path, "max_silence: 60")
+    client, rig.daemon._client = rig.daemon._client, None
+    await rig.receive(0xF6, [0x50])
+    rig.daemon._client = client
+    await rig.connect()
+    assert rig.retained[f"{P}Blind/_ha/silent"] == "OFF"
+
+
+async def test_a_telegram_counts_although_the_broker_goes_away(tmp_path, clock):
+    rig = await _rig(tmp_path, clock, "max_silence: 60")
+    clock.now += 3600
+    await rig.bridge.on_stats_tick()
+    assert rig.retained[f"{P}Blind/_ha/silent"] == "ON"
+    rig.daemon._client.publish = mock.AsyncMock(side_effect=aiomqtt.MqttError("gone"))
+    await rig.receive(0xF6, [0x50])
+    rig.daemon._client.publish = rig._publish
+    await rig.daemon._on_broker_connected()
+    assert rig.retained[f"{P}Blind/_ha/silent"] == "OFF"
 
 
 async def test_a_device_never_heard_is_reported_after_the_period(tmp_path, clock):

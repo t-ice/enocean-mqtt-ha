@@ -5,6 +5,7 @@ import logging
 from types import SimpleNamespace
 from unittest import mock
 
+import aiomqtt
 import pytest
 from tests.regression.scenario import CONF, P, telegram
 
@@ -171,7 +172,20 @@ async def test_end_position_targets_are_full_runs(tmp_path):
     rig = await Rig(tmp_path, "precise_position: true").connect()
     await rig.receive(0xF6, [0x50])
     assert await rig.command("_ha/pos/set", b"100") == [[0, 0, 1, 8]]
-    assert await rig.command("_ha/pos/set", b"0") == [[0, 0, 0, 8]]
+    assert await rig.command("_ha/pos/set", b"0") == [[0, 0, 2, 8]]
+
+
+@pytest.mark.parametrize("extra", ["", "tilt_time: 1.5"])
+async def test_a_run_is_stored_although_the_broker_goes_away(tmp_path, extra):
+    options = ", ".join(filter(None, ["run_time_sensor: true", extra]))
+    rig = await Rig(tmp_path, options).connect()
+    await rig.receive(0xF6, [0x50])
+    rig.daemon._client.publish = mock.AsyncMock(side_effect=aiomqtt.MqttError("gone"))
+    await rig.receive(0xA5, [0x01, 0x40, 0x01, 0x0A])  # 32 s of 64 s up
+    rig.daemon._client.publish = rig._publish
+    await rig.daemon._on_broker_connected()
+    assert rig.state("pos") == {"POS": 50}
+    assert rig.state("run") == {"TIME": 32.0, "DIR": "up"}
 
 
 async def test_separate_times_and_decimals(tmp_path):

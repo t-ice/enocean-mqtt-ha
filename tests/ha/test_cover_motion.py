@@ -73,8 +73,11 @@ def test_end_positions_are_full_runs_which_recalibrate():
     assert plan_position(CoverState(99.7), 100, options) == Move(UP)
     assert plan_position(CoverState(0.3), 0, options) == Move(DOWN)
     assert plan_position(CoverState(), 0, options) == Move(DOWN)  # unknown is not "closed"
-    assert plan_position(CoverState(100.0), 100, options) == STOP
-    assert plan_position(CoverState(0.0), 0, options) == STOP
+    # A calculated 0/100 is no proof: a run from an unknown position is counted from 0 and cut off.
+    lowered = after_telegram(CoverState(), *_a5(DOWN, 50), options)
+    assert lowered.position == 0
+    assert plan_position(lowered, 0, options) == Move(DOWN)
+    assert plan_position(CoverState(100.0), 100, options) == Move(UP)
 
 
 def test_command_bytes():
@@ -135,6 +138,16 @@ def test_tilt_targets_are_reached(target):
     state = CoverState(50.0, 0.0)
     state = _drive(state, plan_tilt(state, target, TILT), TILT)
     assert abs(state.tilt - target) <= 100 * 0.05 / 1.5 + 1e-6
+
+
+@pytest.mark.parametrize("tilt_time", [0.1, 0.33, 0.7, 1.1, 1.13, 1.25, 1.5, 2.04, 9.99])
+@pytest.mark.parametrize("start", [None, 0.0, 37.0, 50.0, 100.0])
+@pytest.mark.parametrize("target", [0, 100])
+def test_full_tilt_is_reached_with_any_tilt_time(tilt_time, start, target):
+    options = CoverOptions(down_time=64, up_time=64, tilt_time=tilt_time, precise=True)
+    state = CoverState(50.0, start)
+    state = _drive(state, plan_tilt(state, target, options), options)
+    assert state.tilt == target
 
 
 def test_tilt_never_sends_time_zero():

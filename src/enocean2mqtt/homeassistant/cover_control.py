@@ -170,15 +170,18 @@ class CoverControl:
         await self._daemon.command(sensor.name + "/req", move.fields())
 
     # --- telegrams ------------------------------------------------------------------------------
-    async def on_telegram(self, sensor, mqtt_json):
-        """Update the exact state from a telegram. Returns the whole percent to publish, or None."""
+    def on_telegram(self, sensor, mqtt_json):
+        """Update the exact state from a telegram. Returns the whole percent to publish, or None.
+
+        Publishes nothing (see :meth:`publish_state`): a broker that is just going away must not
+        keep a movement from being stored.
+        """
         base = device_base_name(sensor.name)
         options = self.options(sensor)
         raw = mqtt_json.get("_RAW_DATA_")
         if options.run_time_sensor and (run := motion.parse_run(raw, mqtt_json)) is not None:
             direction = "up" if run.direction == motion.UP else "down"
             self._last_run[base] = json.dumps({"TIME": run.seconds, "DIR": direction})
-            await self._daemon.publish(base + RUN_SUBTOPIC, self._last_run[base], retain=True)
         if not options.precise:
             return None
         state = motion.after_telegram(self._state(sensor.address), raw, mqtt_json, options)
@@ -186,9 +189,17 @@ class CoverControl:
             return None
         position = motion.shown(state.position)
         self._store.set_cover_state(sensor.address, position, state.position, state.tilt)
-        if options.tilt_time:
-            await self._publish_tilt(base, state.tilt)
         return position
+
+    async def publish_state(self, sensor, mqtt_json):
+        """Publish what :meth:`on_telegram` took from a telegram besides the position."""
+        base = device_base_name(sensor.name)
+        options = self.options(sensor)
+        raw = mqtt_json.get("_RAW_DATA_")
+        if options.run_time_sensor and motion.parse_run(raw, mqtt_json) is not None:
+            await self._daemon.publish(base + RUN_SUBTOPIC, self._last_run[base], retain=True)
+        if options.tilt_time:
+            await self._publish_tilt(base, self._state(sensor.address).tilt)
 
     def _state(self, address) -> motion.CoverState:
         """The stored state; the exact values only count if they match the whole percent.
