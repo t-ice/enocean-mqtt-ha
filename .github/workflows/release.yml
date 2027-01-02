@@ -1,8 +1,10 @@
 name: Release
 
 # Cut a release by tagging v<x.y.z> (matching addon/config.yaml `version`) and publishing a GitHub
-# Release. This builds the add-on image per arch on native runners, pushes to GHCR, and attaches a
-# signed build-provenance attestation. Auth uses the built-in GITHUB_TOKEN — no secrets to configure.
+# Release. A beta is tagged v<x.y.z>-beta.<N> (matching addon-beta/config.yaml) and published as a
+# pre-release; it never moves the image tag `latest`. This builds the add-on image per arch on native
+# runners, pushes to GHCR, and attaches a signed build-provenance attestation. Auth uses the built-in
+# GITHUB_TOKEN — no secrets to configure.
 on:
   release:
     types: [published]
@@ -15,19 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      latest: ${{ steps.v.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
-      - name: Tag must match addon/config.yaml version
+      - name: Tag must match the add-on version (stable or beta)
         id: v
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          version="$(grep -E '^version:' addon/config.yaml | sed -E 's/^version:[[:space:]]*"?([^"]+)"?/\1/')"
-          tag="${GITHUB_REF_NAME#v}"
-          echo "config.yaml version=${version}  tag=${tag}"
-          if [ "${version}" != "${tag}" ]; then
-            echo "::error::release tag v${tag} does not match addon/config.yaml version ${version}"
-            exit 1
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          result="$(tools/check-release.sh "${GITHUB_REF_NAME}" "${PRERELEASE}")"
+          echo "${result}" | tee -a "$GITHUB_OUTPUT"
 
   publish:
     needs: guard
@@ -69,7 +68,7 @@ jobs:
           # HA substitutes {arch} in config.yaml `image:` → per-arch repos, each a single-arch image.
           tags: |
             ghcr.io/t-ice/${{ matrix.arch }}-enocean-mqtt-ha:${{ needs.guard.outputs.version }}
-            ghcr.io/t-ice/${{ matrix.arch }}-enocean-mqtt-ha:latest
+            ${{ needs.guard.outputs.latest == 'true' && format('ghcr.io/t-ice/{0}-enocean-mqtt-ha:latest', matrix.arch) || '' }}
       - name: Attest build provenance (${{ matrix.arch }})
         uses: actions/attest-build-provenance@v4
         with:
