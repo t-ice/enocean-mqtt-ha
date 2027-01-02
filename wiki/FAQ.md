@@ -57,6 +57,18 @@ add-on (from version 1.1.0) warns about each one at startup (*"outside this tran
 actuators with senders from the new range, or write the old Base ID to the new stick (possible only a
 few times per stick). This is the same with hand-picked and automatic senders.
 
+**"My blind doesn't stop exactly where I want it."**
+Set `shut_time` to the measured travel time first. From version 1.2.0 you can also switch on
+`precise_position` and set a separate `open_time`. See [[Supported Devices]].
+
+**"Can I control the slat angle of a venetian blind?"**
+Yes, from version 1.2.0 for FSB14, FSB61 and FJ62: set `tilt_time` to the seconds the slats need to turn.
+See [[Supported Devices]].
+
+**"Can I be warned when a sensor's battery is empty?"**
+From version 1.2.0: set `max_silence` (minutes) on the sensor. The entity `silent` then reports a
+problem when nothing was received for that long. See [[Configuration (devices.yaml)]].
+
 **"Can I use this without Mosquitto?"**
 No — an MQTT broker (Mosquitto or another) is required; it's how the add-on talks to Home Assistant.
 

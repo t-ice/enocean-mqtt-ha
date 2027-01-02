@@ -65,8 +65,9 @@ Available from version 1.2.0 for FSB14, FSB61 and FJ62.
 **Exact position.** By default the position is cut to whole percent after every run, and the next run
 is calculated from that value. Over several runs without an end position this adds up to a few percent,
 and repeating the same target can move the cover a little each time. `precise_position: true` keeps the
-exact position and lets the add-on calculate the run. Targets 0 and 100 then run into the end position,
-which re-synchronises the cover.
+exact position and lets the add-on calculate the run. Targets 0 and 100 are always full runs into the
+end position, even if the cover already seems to be there: only the actuator's end position report
+proves it, and it re-synchronises the cover.
 
 **Separate times.** Many covers go down faster than up. `open_time` sets the time for opening,
 `shut_time` then only applies to closing. Both may have decimals (`24.5`) with the exact position.
@@ -76,7 +77,8 @@ shows a tilt control: 100 = open (as after moving up), 0 = closed (as after movi
 
 - Turning the slats also moves the blind by a percent or two; the position shows that.
 - A longer run always leaves the slats fully turned. The add-on does not restore the angle afterwards.
-- After a restart with an unknown angle, open or close the slats fully once.
+- As long as the angle is unknown (e.g. right after adding `tilt_time`), only fully open and fully closed
+  work. Use one of them once, or move the blind.
 
 ```yaml
   - name: Raffstore_Kueche

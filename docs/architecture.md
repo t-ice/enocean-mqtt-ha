@@ -32,7 +32,10 @@ Assistant, and command topics flow back the other way.](img/architecture.png)
   reconnect/backoff), `bootstrap.py` (composition root), and `decoder`/`encoder`/`publisher`/`inbound`.
 - **`homeassistant/`** — the HA overlay: `ha_bridge.py` (`HomeAssistantBridge`), `discovery/`
   (MQTT-discovery payloads + per-device config), `mapping/` (the code-defined `MAPPING`),
-  `sensor_expander.py`, `cover.py` (absolute-position maths).
+  `sensor_expander.py`, `cover.py` (absolute-position maths). Opt-in features live in modules of their own:
+  `cover_motion.py` (pure maths for exact position, separate times and slat angle) with
+  `cover_control.py` (its MQTT and store side), `device_monitor.py` (statistics, silence warning),
+  `config_check.py` and `unknown_devices.py`.
 - **`cli.py`** — entry point (`enocean2mqtt` console script); **`devices.py`** — devices.yaml loader;
   **`transport.py`** — connection-string helpers.
 - **`addon/`** — the HA add-on (Dockerfile, config.yaml, run.sh, AppArmor, translations, docs).
@@ -58,7 +61,7 @@ Assistant, and command topics flow back the other way.](img/architecture.png)
    used, `devices.set_auto_sender_in_yaml` writes it into `devices.yaml` (ruamel round-trip, atomic),
    and the sqlite store remembers the high-water mark per Base ID (`meta` table). If the Base ID
    arrives late, a background task does the same and publishes the missing discovery afterwards.
-3. Incoming telegrams are decoded per EEP and published as JSON; FSB covers get a persisted `POS`, and
+3. Incoming telegrams are decoded per EEP and published as JSON; covers get a persisted `POS`, and
    secure devices persist their rolling code (RLC) so they survive a restart.
 4. HA command topics (`<device>/req/…`) are translated back into EnOcean telegrams (Eltako A5-38-08,
    D2-01/D2-05, F6 rocker), secure-wrapped (VAES + CMAC) for a `security:` device.
@@ -76,4 +79,9 @@ Assistant, and command topics flow back the other way.](img/architecture.png)
   transmit (Base ID fallback) before it has its address. Gaps are not filled, because a removed
   actuator still obeys its old sender; the per-Base-ID high-water mark in the store covers the case
   where the removed device held the highest address.
-- Slug is `enocean_mqtt_ha`.
+- **New features are opt-in.** Without their options the add-on publishes, subscribes and sends exactly what
+  1.1.1 did; `tests/regression/` compares against a recording of that version. Topics and entities an
+  option adds are remembered in the store, so switching it off removes them again.
+- **State is stored before it is published.** A movement is saved first, because a publish fails while the
+  broker is going away; after the reconnect everything is published from the store.
+- Slug is `enocean_mqtt_ha` (the beta add-on: `enocean_mqtt_ha_beta`).

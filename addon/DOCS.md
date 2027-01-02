@@ -55,6 +55,10 @@ duty-cycle %, and counters for transmit failures, skipped messages (processing e
 dropped while the transceiver was offline as diagnostic sensors, plus `bridge/state` (online/
 offline) and `bridge/stats` (uptime, Base ID, reconnects).
 
+Optional, from version 1.2.0: `config_check` adds *Configuration warnings* and `suggest_unknown` adds
+*Unknown devices* to the bridge device; `device_stats` adds `telegrams` and `interval` to every device,
+and `max_silence` (in `devices.yaml`) adds `silent` to that device.
+
 **Turn on the add-on's Watchdog switch** (add-on page, *Info* tab). Connection drops to the stick or
 the broker are handled inside the add-on; the watchdog is the safety net for the rare case that the
 add-on process itself ends — it then exits with an error and Home Assistant restarts it.
@@ -79,6 +83,14 @@ automations. The base prefix is `enocean2mqtt/`.
 | `enocean2mqtt/<device>/req/send` | → command | Transmit (`send` value e.g. `clear` / `clear+raw_data`). You can also publish one JSON to `enocean2mqtt/<device>/req` that includes a `"send"` key. |
 | `enocean2mqtt/bridge/state` | ← state | Bridge availability, `online` / `offline` (LWT). |
 | `enocean2mqtt/bridge/stats` | ← state | JSON diagnostics: uptime, Base ID, firmware, telegrams/min, reconnects, … |
+| `enocean2mqtt/<device>/_ha/pos` | ← state | Covers: position as `{"POS": 0…100}`. |
+| `enocean2mqtt/<device>/_ha/pos/set` | → command | Covers with `precise_position`: target position 0…100 as a plain number. Do not retain it. |
+| `enocean2mqtt/<device>/_ha/tilt` | ← state | Covers with `tilt_time`: slat angle 0…100. |
+| `enocean2mqtt/<device>/_ha/tilt/set` | → command | Covers with `tilt_time`: target angle 0…100, or `STOP`. Do not retain it. |
+| `enocean2mqtt/<device>/_ha/run` | ← state | With `run_time_sensor`: last run as `{"TIME": seconds, "DIR": "up"/"down"}`. |
+| `enocean2mqtt/<device>/_ha/stats` | ← state | With `device_stats`: `{"COUNT": telegrams, "INTERVAL": seconds}`, at most once a minute. |
+| `enocean2mqtt/<device>/_ha/silent` | ← state | With `max_silence`: `ON` / `OFF`. |
+| `enocean2mqtt/bridge/unknown` | ← state | With `suggest_unknown`: JSON list of unknown senders. |
 | `enocean2mqtt/__system/learn` | ←/→ | LEARN switch state; publish to `enocean2mqtt/__system/learn/req` to toggle it. |
 
 `<device>` is the `name` from your `devices.yaml`. Per-device state is published as **retained JSON**

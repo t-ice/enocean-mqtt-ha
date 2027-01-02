@@ -98,6 +98,18 @@ devices:
     shut_time: 64          # seconds for a full open→close; enable confirmation telegrams in PCT14
 ```
 
+### FSB14 — venetian blind with slat angle and separate times (version 1.2.0+)
+```yaml
+devices:
+  - name: Raffstore_Kueche
+    address: 0xFF94CE9E
+    model: eltako/fsb14
+    sender: 0xFFAE7C83
+    shut_time: 24.5        # seconds for a full open→close
+    open_time: 26          # seconds for a full close→open
+    tilt_time: 1.5         # seconds the slats need to turn
+```
+
 ### FJ62 — blind with end-position sensors
 ```yaml
 devices:
@@ -245,9 +257,21 @@ devices:
     sender: 0xFFAE7CB1
 ```
 
+### Warn when a sensor falls silent (version 1.2.0+)
+```yaml
+devices:
+  - name: Raumfuehler_Flur
+    address: 0x0593A1C4
+    eep: A5-04-02
+    max_silence: 180       # minutes; use several times the sensor's usual interval
+```
+
 ### I don't know a device's address — find it from the log
 1. In the add-on **Configuration**, set `log_level: debug` and **Restart**.
 2. Trigger the device (press the switch, open the window, move the cover…).
 3. Open the add-on **Log** and look for a `received:` line — the sender id shown (e.g.
    `05:9E:D7:9A`) is the `address` (write it as `0x059ED79A`).
 4. Turn `log_level` back to `info` when you're done.
+
+From version 1.2.0 the option `suggest_unknown` does this without the log: the sensor *Unknown devices*
+lists the senders with possible profiles and a ready-made entry.
