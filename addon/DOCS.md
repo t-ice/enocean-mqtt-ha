@@ -16,6 +16,7 @@ configuration, examples and troubleshooting.
 | `log_file` | no | Daemon log path. Default `/config/enocean2mqtt/enocean2mqtt.log`. |
 | `log_level` | no | `error`, `warning`, `info` (default) or `debug`. `debug` also logs every raw telegram. |
 | `repeater` | no | Transceiver repeater: `off` (default), or level `1`/`2` to re-broadcast telegrams for extra range. Applied at startup; the active level shows as a diagnostic sensor. |
+| `precise_position` / `run_time_sensor` / `config_check` / `device_stats` / `suggest_unknown` | no | Optional features, all off by default: exact cover position, cover run-time sensor, device list check, statistics per device, EEP suggestions for unknown senders. See [Optional features](https://t-ice.github.io/enocean-mqtt-ha/configuration/#optional-features). |
 | `secure_psk` | no (advanced) | Pre-shared key (32 hex chars) for decrypting a device's PSK-protected secure teach-in. |
 | `mqtt_host` / `mqtt_port` / `mqtt_user` / `mqtt_pwd` | no (advanced) | Explicit broker settings. Leave unset to auto-use the Supervisor `mqtt` service. |
 | `mqtt_ssl` / `mqtt_ssl_ca_certs` / `mqtt_ssl_certfile` / `mqtt_ssl_keyfile` / `mqtt_ssl_insecure` | no (advanced) | TLS to the broker. Set `mqtt_ssl` true; give the CA (and, for mutual TLS, client cert/key) as paths under `/ssl` or `/config`. `mqtt_ssl_insecure` skips cert verification (testing only). |

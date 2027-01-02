@@ -33,6 +33,10 @@ TILT_SET_TOPIC = "_ha/tilt/set"
 TILT_SET_SUBTOPIC = "/" + TILT_SET_TOPIC
 RUN_TOPIC = "_ha/run"
 RUN_SUBTOPIC = "/" + RUN_TOPIC
+STATS_TOPIC = "_ha/stats"
+STATS_SUBTOPIC = "/" + STATS_TOPIC
+SILENT_TOPIC = "_ha/silent"
+SILENT_SUBTOPIC = "/" + SILENT_TOPIC
 
 
 def parse_date(value):
@@ -78,6 +82,8 @@ def retained_device_topics(base):
             SEEN_SUBTOPIC,
             TILT_SUBTOPIC,
             RUN_SUBTOPIC,
+            STATS_SUBTOPIC,
+            SILENT_SUBTOPIC,
             LEGACY_POSITION_SUBTOPIC,
             LEGACY_SHUT_TIME_SUBTOPIC,
         )

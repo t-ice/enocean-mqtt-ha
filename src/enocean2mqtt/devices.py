@@ -48,6 +48,7 @@ KNOWN_KEYS = {
     "tilt_time",
     "precise_position",
     "run_time_sensor",
+    "max_silence",
     "ignore",
     "command",
     "channel",
@@ -70,10 +71,11 @@ KNOWN_KEYS = {
 
 
 # Settings of opt-in features: an unusable value is reported and ignored, never fatal.
-# Numbers with their allowed range (seconds).
+# Numbers with their allowed range (seconds; max_silence: minutes).
 _OPTIONAL_NUMBERS = {
     "open_time": (0.1, 6553.5),
     "tilt_time": (0.1, 10.0),
+    "max_silence": (1, 525600),
 }
 _OPTIONAL_FLAGS = {"precise_position", "run_time_sensor"}
 

@@ -33,6 +33,32 @@ configuration:
     description: >-
       Telegramme für mehr Reichweite erneut senden: aus (Standard) oder Stufe 1/2. Wird beim Start
       auf den Transceiver angewendet; die aktive Stufe erscheint als Diagnose-Sensor.
+  precise_position:
+    name: Genaue Cover-Position
+    description: >-
+      Führt die Position von Eltako-Covern (FSB14, FSB61, FJ62) genau statt in ganzen Prozent,
+      sodass sich Rundungsfehler nicht mehr aufsummieren. Je Gerät mit precise_position einstellbar.
+      Standard: aus.
+  run_time_sensor:
+    name: Fahrzeit-Sensor für Cover
+    description: >-
+      Ergänzt jedes Eltako-Cover um einen Sensor mit Dauer und Richtung der letzten Fahrt –
+      hilfreich zum Messen der Laufzeit. Standard: aus.
+  config_check:
+    name: Konfigurationsprüfung
+    description: >-
+      Prüft die Geräteliste beim Start, meldet Einträge, die so nicht funktionieren können, im
+      Protokoll und zeigt ihre Anzahl als Sensor. Standard: aus.
+  device_stats:
+    name: Gerätestatistik
+    description: >-
+      Ergänzt jedes Gerät um zwei Sensoren: empfangene Telegramme und mittlerer Abstand. Standard:
+      aus.
+  suggest_unknown:
+    name: Profile für unbekannte Geräte vorschlagen
+    description: >-
+      Listet unbekannte Sender mit möglichen EEP-Profilen und einer Vorlage für die devices.yaml
+      auf. Es wird nichts automatisch angelegt. Standard: aus.
   secure_psk:
     name: Secure-Teach-in-PSK (erweitert)
     description: >-

@@ -20,6 +20,19 @@ Set these on the add-on's **Configuration** tab:
 | `mqtt_host` / `mqtt_port` / `mqtt_user` / `mqtt_pwd` | no | Explicit broker; leave **blank** to auto-use the Supervisor `mqtt` service. |
 | `mqtt_ssl` / `mqtt_ssl_ca_certs` / `mqtt_ssl_certfile` / `mqtt_ssl_keyfile` / `mqtt_ssl_insecure` | no | TLS to the broker: set `mqtt_ssl` true and give the CA (and client cert/key for mutual TLS) as paths under `/ssl` or `/config`. `mqtt_ssl_insecure` skips verification (testing only). |
 
+### Optional features
+
+Available from version 1.2.0. All of them are **off** unless you switch them on; without them the
+add-on behaves as before. Switching one off again removes its entities.
+
+| Option | What it does |
+|---|---|
+| `precise_position` | Keeps the position of Eltako covers exactly instead of in whole percent, see [[Supported Devices]]. Can be overridden per device. |
+| `run_time_sensor` | Adds a `run_time` sensor to each Eltako cover: seconds and direction of the last run. Can be overridden per device. |
+| `config_check` | Checks the device list at startup, logs entries that cannot work as intended (e.g. a cover without `shut_time`) and shows their number as the sensor *Configuration warnings*. |
+| `device_stats` | Adds two sensors to every device: `telegrams` (received since the add-on started) and `interval` (average seconds between them). Updated at most once a minute. |
+| `suggest_unknown` | Adds the sensor *Unknown devices*. Its attributes list up to 50 senders that are not in your device list, each with possible EEP profiles and a `devices.yaml` template. Only a teach-in telegram names the profile for certain (`certain: true`); everything else is a guess. Nothing is added automatically. |
+
 > **Device not decoded or mapped?** [Open a device support request](https://github.com/t-ice/enocean-mqtt-ha/issues/new/choose)
 > so it's added to the shipped catalog and everyone benefits.
 
@@ -36,6 +49,10 @@ share, then restart the add-on. One entry per device:
 | `model` | An Eltako model like `eltako/fsb14`. | Eltako actuators |
 | `sender` | Your stick's Base ID **+ a unique offset** (1–127) per device — or `auto` (from version 1.1.0) to let the add-on pick a free one once and write it back into this file (see [[Eltako Setup]]). | With `model` |
 | `shut_time` | Seconds for a full open→close. | Covers/blinds |
+| `open_time` | Seconds for a full close→open, if it differs from `shut_time`. Switches on `precise_position` for this cover. | Optional, Eltako covers (1.2.0) |
+| `tilt_time` | Seconds the slats need to turn completely (0.1–10). Adds tilt control and switches on `precise_position` for this cover. | Optional, Eltako blinds (1.2.0) |
+| `precise_position` / `run_time_sensor` | `true` / `false` to override the add-on option for this cover. | Optional, Eltako covers (1.2.0) |
+| `max_silence` | Minutes without a telegram after which the entity `silent` reports a problem. For sensors that send regularly — use several times their usual interval. The other entities stay available. | Optional, sensors (1.2.0) |
 | `security` | `true` to decode this device's **secure** (AES/VAES) telegrams. Requires `key`. | Secure devices |
 | `key` | The device's 16-byte AES key as **32 hex chars**. | With `security` |
 | `rlc` / `slf` | Starting rolling code and Security-Level-Format byte (defaults to `0x8B` = 24-bit implicit RLC + 3-byte CMAC, what PTM215 switches use). | Optional, secure |

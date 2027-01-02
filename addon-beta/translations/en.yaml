@@ -33,6 +33,31 @@ configuration:
     description: >-
       Re-broadcast telegrams for extra range: off (default), or level 1/2. Applied to the
       transceiver at startup; the active level appears as a diagnostic sensor.
+  precise_position:
+    name: Exact cover position
+    description: >-
+      Keeps the position of Eltako covers (FSB14, FSB61, FJ62) exactly instead of in whole percent,
+      so rounding errors no longer add up. Can be set per device with precise_position. Off by
+      default.
+  run_time_sensor:
+    name: Cover run-time sensor
+    description: >-
+      Adds a sensor with the duration and direction of the last run to each Eltako cover — useful
+      for measuring the travel time. Off by default.
+  config_check:
+    name: Configuration check
+    description: >-
+      Checks the device list at startup, logs entries that cannot work as intended and shows their
+      number as a sensor. Off by default.
+  device_stats:
+    name: Device statistics
+    description: >-
+      Adds two sensors to every device: telegrams received and average interval. Off by default.
+  suggest_unknown:
+    name: Suggest profiles for unknown devices
+    description: >-
+      Lists unknown senders with possible EEP profiles and a devices.yaml template. Nothing is added
+      automatically. Off by default.
   secure_psk:
     name: Secure teach-in PSK (advanced)
     description: >-

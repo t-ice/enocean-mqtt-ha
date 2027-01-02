@@ -194,6 +194,8 @@ class EnoceanDaemon:
         self._probe_timeout = _PROBE_TIMEOUT
         self._watchdog_tick = _WATCHDOG_TICK
         self._last_rx = self._clock()
+        # Since when the transceiver link is up (monotonic); None while it is down.
+        self._transceiver_up_since: float | None = None
 
         # async coordination state
         self._shutdown = asyncio.Event()
@@ -293,6 +295,11 @@ class EnoceanDaemon:
     async def command(self, topic, fields):
         """Execute a device command like one received on *topic* (``<sensor>/req``)."""
         await self._inbound.handle_json(topic, fields)
+
+    @property
+    def transceiver_up_since(self) -> float | None:
+        """``time.monotonic()`` of the current transceiver connection; None while disconnected."""
+        return self._transceiver_up_since
 
     @property
     def bus(self):
@@ -638,6 +645,8 @@ class EnoceanDaemon:
                 enocean2mqtt.protocol.utils.to_hex_string(packet.sender),
                 hex(packet.rorg),
             )
+            if self.overlay is not None and hasattr(self.overlay, "on_unknown_sender"):
+                await self.overlay.on_unknown_sender(packet)
             return
 
         # The EnOcean library defaults learn=True; only 1BS/4BS carry a real learn bit. VLD devices
@@ -820,11 +829,18 @@ class EnoceanDaemon:
             now = time.monotonic()
             try:
                 payload = self._build_stats(now - last)
+                if self.overlay is not None and hasattr(self.overlay, "extra_stats"):
+                    payload.update(self.overlay.extra_stats())
                 await self._publish(self._bridge_stats_topic, json.dumps(payload), retain=True)
             except Exception as exc:
                 logger.warning("failed to publish bridge stats: %s", exc)
             self._telegrams_window = 0
             last = now
+            if self.overlay is not None and hasattr(self.overlay, "on_stats_tick"):
+                try:
+                    await self.overlay.on_stats_tick()
+                except Exception as exc:
+                    logger.warning("failed to publish device diagnostics: %s", exc)
             # Sleep one interval, but wake immediately on shutdown; a timeout means "publish again".
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._shutdown.wait(), timeout=_STATS_INTERVAL)
@@ -839,6 +855,7 @@ class EnoceanDaemon:
                 await self._transport.connect()
                 connected_at = self._clock()
                 self._last_rx = self._clock()
+                self._transceiver_up_since = time.monotonic()
                 watchdog = asyncio.create_task(self._liveness_watchdog())
                 await self._startup_handshake()
                 async for packet in self._transport.read_packets():
@@ -849,6 +866,7 @@ class EnoceanDaemon:
             except Exception:
                 logger.exception("unexpected transceiver error")
             finally:
+                self._transceiver_up_since = None
                 if watchdog is not None:
                     watchdog.cancel()
                     # wait() (unlike awaiting the task) neither raises the watchdog's

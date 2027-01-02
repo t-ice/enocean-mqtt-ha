@@ -25,7 +25,8 @@ from enocean2mqtt.config import as_bool
 from enocean2mqtt.devices import append_device_to_yaml, set_auto_sender_in_yaml
 from enocean2mqtt.domain import sender_pool
 from enocean2mqtt.domain.config import Config
-from enocean2mqtt.domain.sensor import Sensor, device_base_name
+from enocean2mqtt.domain.sensor import Sensor, device_base_name, owner_topic
+from enocean2mqtt.homeassistant.config_check import check_devices
 from enocean2mqtt.homeassistant.cover import (
     LEGACY_POSITION_SUBTOPIC,
     LEGACY_SHUT_TIME_SUBTOPIC,
@@ -34,6 +35,7 @@ from enocean2mqtt.homeassistant.cover import (
     update_cover_position,
 )
 from enocean2mqtt.homeassistant.cover_control import CoverControl
+from enocean2mqtt.homeassistant.device_monitor import DeviceMonitor
 from enocean2mqtt.homeassistant.device_topics import (
     SEEN_SUBTOPIC,
     is_newer,
@@ -43,6 +45,7 @@ from enocean2mqtt.homeassistant.discovery.mapping_lookup import EepMappingLookup
 from enocean2mqtt.homeassistant.discovery.publisher import DiscoveryPublisher
 from enocean2mqtt.homeassistant.mapping import MAPPING
 from enocean2mqtt.homeassistant.sensor_expander import SensorExpander
+from enocean2mqtt.homeassistant.unknown_devices import UnknownDevices
 
 logger = logging.getLogger("enocean2mqtt.homeassistant.ha_bridge")
 
@@ -96,6 +99,20 @@ _BRIDGE_STATS = (
 )
 
 
+# Entities of opt-in features on the bridge device (same shape as _BRIDGE_STATS).
+_CONFIG_WARNINGS_STAT = (
+    "config_warnings",
+    "Configuration warnings",
+    {"state_class": "measurement", "icon": "mdi:alert-circle-outline"},
+)
+_UNKNOWN_TOPIC = "bridge/unknown"
+_UNKNOWN_DEVICES_STAT = (
+    "unknown_devices",
+    "Unknown devices",
+    {"state_class": "measurement", "icon": "mdi:help-network-outline"},
+)
+
+
 class HomeAssistantBridge:
     """Composes an EnoceanDaemon and layers Home Assistant discovery / controls on top of it."""
 
@@ -119,6 +136,14 @@ class HomeAssistantBridge:
         # Every configured name, before expansion: ignored and unmapped model devices are left out
         # of the expanded list, but their retained topics still belong to a configured device.
         self._configured_names = {s.get("name") for s in sensors if s.get("name")}
+
+        # Opt-in check of the device list; None = option off (no log lines, no entity).
+        self._config_warnings: int | None = None
+        if config.config_check:
+            findings = check_devices(sensors, self._COVER_MODELS)
+            self._config_warnings = len(findings)
+            for finding in findings:
+                logger.warning("Configuration check: %s", finding)
 
         # Expand model-based sensors into per-RORG entity sensors + overlay EEP device_config.
         sensors = SensorExpander(self._ha_mapping).expand(sensors)
@@ -154,6 +179,9 @@ class HomeAssistantBridge:
             # Fractions of a second only count for the exact position (1.1.1 always cut them off).
             if sensor.shut_time is not None and not self._covers.options(sensor).precise:
                 sensor["shut_time"] = int(sensor.shut_time)
+        # Opt-in diagnostics: per-device statistics / silence warning, and unknown senders.
+        self._monitor = DeviceMonitor(self._daemon, config.device_stats)
+        self._unknown = UnknownDevices() if config.suggest_unknown else None
         # Disable Teach-in on startup (the LEARN button re-enables it).
         self._daemon.teach_in = False
         logger.info("Auto Teach-in is %s", "enabled" if self._daemon.teach_in else "disabled")
@@ -261,6 +289,8 @@ class HomeAssistantBridge:
             if key in seen:  # a model device expands into several sensors sharing one sender
                 continue
             seen.add(key)
+            if self._config_warnings is not None:
+                self._config_warnings += 1
             logger.warning(
                 "Sender 0x%08X of %s is outside this transceiver's range 0x%08X-0x%08X "
                 "(Base ID + 0..%d) — the device will most likely not react. "
@@ -414,6 +444,9 @@ class HomeAssistantBridge:
             # meanwhile: the store has their position, the broker missed it.
             await self._publish_cover_positions()
             await self._covers.republish()
+            await self._monitor.republish()
+            if self._unknown is not None:
+                self._unknown.changed = True
             await self._publish_last_seen()
             return
         await self._covers.subscribe()
@@ -480,6 +513,7 @@ class HomeAssistantBridge:
             await self._update_cover_position(sensor, mqtt_json)
         if sensor.model:
             await self._update_last_seen(sensor, mqtt_json)
+        await self._monitor.on_telegram(sensor)
 
     # =============================================================================================
     # DISCOVERY
@@ -606,23 +640,65 @@ class HomeAssistantBridge:
     def _customize_entities(self, sensor, entities):
         """Let the opt-in features adapt a device's discovery entities."""
         self._covers.customize(sensor, entities)
+        self._monitor.customize(sensor, entities)
 
     async def _sync_extra_topics(self):
         """Clear the retained topics of opt-in features a device no longer uses.
 
         The store remembers them per device; a device that never used one is not touched.
         """
-        wanted = self._covers.extra_topics()
-        for base in dict.fromkeys(
-            device_base_name(s.name) if s.model else s.name for s in self._daemon.sensors
-        ):
-            topics = wanted.get(base, set())
+        covers, monitor = self._covers.extra_topics(), self._monitor.extra_topics()
+        for base in dict.fromkeys(owner_topic(s) for s in self._daemon.sensors):
+            topics = covers.get(base, set()) | monitor.get(base, set())
             stored = self._devmgr.get_extra_topics(base)
             if topics == stored:
                 continue
             for topic in sorted(stored - topics):
                 await self._daemon.publish(topic, "", retain=True)
             self._devmgr.set_extra_topics(base, topics)
+
+    # --- opt-in bridge diagnostics (daemon hooks) ---
+    def extra_stats(self):
+        """Fields an option adds to the bridge/stats document."""
+        return {} if self._config_warnings is None else {"config_warnings": self._config_warnings}
+
+    async def on_stats_tick(self):
+        """Once a minute, and right after each broker connect."""
+        await self._monitor.tick()
+        if self._unknown is not None and self._unknown.changed:
+            self._unknown.changed = False
+            await self._daemon.publish(
+                self._daemon.conf.mqtt_prefix + _UNKNOWN_TOPIC, self._unknown.payload(), retain=True
+            )
+
+    async def on_unknown_sender(self, packet):
+        """Remember a telegram of a device that is not configured."""
+        if self._unknown is None:
+            return
+        address = enocean2mqtt.protocol.utils.combine_hex(packet.sender)
+        if any(s.address == address for s in self._daemon.sensors):
+            return  # configured, just not for this telegram type (e.g. its own teach-in)
+        base_id = self._daemon.enocean_sender
+        device = self._unknown.record(
+            packet, None if base_id is None else enocean2mqtt.protocol.utils.combine_hex(base_id)
+        )
+        if device is not None:
+            logger.info(
+                "Unknown device 0x%08X: %s %s. %s",
+                device.address,
+                "profile" if device.certain else "possible profiles (a guess):",
+                ", ".join(device.candidates) or "none",
+                device.hint,
+            )
+
+    async def _sync_bridge_extras(self, topics):
+        """Clear what a switched-off option left behind (entity configs and its data topic)."""
+        stored = self._devmgr.get_bridge_extras()
+        if topics == stored:
+            return
+        for topic in sorted(stored - topics):
+            await self._daemon.publish(topic, "", retain=True)
+        self._devmgr.set_bridge_extras(topics)
 
     async def _publish_cover_shut_times(self):
         """Publish each cover's configured run time as a retained attribute (single source of truth
@@ -730,7 +806,30 @@ class HomeAssistantBridge:
             "manufacturer": "EnOcean MQTT for Home Assistant",
             "configuration_url": "https://github.com/t-ice/enocean-mqtt-ha",
         }
-        for field, name, extra in _BRIDGE_STATS:
+        optional = []
+        extras = set()
+        if self._config_warnings is not None:
+            optional.append(_CONFIG_WARNINGS_STAT)
+        if self._unknown is not None:
+            unknown_topic = self._daemon.conf.mqtt_prefix + _UNKNOWN_TOPIC
+            extras.add(unknown_topic)
+            field, name, extra = _UNKNOWN_DEVICES_STAT
+            optional.append(
+                (
+                    field,
+                    name,
+                    {
+                        **extra,
+                        "state_topic": unknown_topic,
+                        "value_template": "{{ value_json.count }}",
+                        "json_attributes_topic": unknown_topic,
+                        "json_attributes_template": (
+                            "{{ {'devices': value_json.devices} | tojson }}"
+                        ),
+                    },
+                )
+            )
+        for field, name, extra in (*_BRIDGE_STATS, *optional):
             uid = f"enocean2mqtt_stat_{field}_{bridge_id}"
             cfg = {
                 "unique_id": uid,
@@ -744,6 +843,9 @@ class HomeAssistantBridge:
             self._decorate_discovery(cfg)
             cfgtopic = f"{self._mqtt_discovery_prefix}sensor/{uid}/config"
             await self._daemon.publish(cfgtopic, json.dumps(cfg), retain=True)
+            if any(field == item[0] for item in optional):
+                extras.add(cfgtopic)
+        await self._sync_bridge_extras(extras)
 
     async def _mqtt_discovery_eep(self, sensor, prev_sensor_cfgtopics=None):
         """Publish EEP-based MQTT discovery (delegates to DiscoveryPublisher + EEP strategy)."""

@@ -34,6 +34,32 @@ configuration:
     description: >-
       Réémet les télégrammes pour plus de portée : désactivé (par défaut) ou niveau 1/2. Appliqué au
       transceiver au démarrage ; le niveau actif apparaît comme capteur de diagnostic.
+  precise_position:
+    name: Position exacte des volets
+    description: >-
+      Conserve la position exacte des volets Eltako (FSB14, FSB61, FJ62) au lieu d'un pourcentage
+      entier, pour que les erreurs d'arrondi ne s'accumulent plus. Réglable par appareil avec
+      precise_position. Désactivé par défaut.
+  run_time_sensor:
+    name: Capteur de durée de course
+    description: >-
+      Ajoute à chaque volet Eltako un capteur indiquant la durée et le sens du dernier mouvement ;
+      utile pour mesurer le temps de course. Désactivé par défaut.
+  config_check:
+    name: Vérification de la configuration
+    description: >-
+      Vérifie la liste des appareils au démarrage, consigne les entrées qui ne peuvent pas
+      fonctionner et affiche leur nombre dans un capteur. Désactivé par défaut.
+  device_stats:
+    name: Statistiques par appareil
+    description: >-
+      Ajoute deux capteurs à chaque appareil : télégrammes reçus et intervalle moyen. Désactivé par
+      défaut.
+  suggest_unknown:
+    name: Proposer des profils pour les appareils inconnus
+    description: >-
+      Liste les émetteurs inconnus avec des profils EEP possibles et un modèle pour devices.yaml.
+      Rien n'est ajouté automatiquement. Désactivé par défaut.
   secure_psk:
     name: PSK de teach-in sécurisé (avancé)
     description: >-

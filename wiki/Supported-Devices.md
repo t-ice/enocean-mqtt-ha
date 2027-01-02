@@ -58,6 +58,41 @@ the drive direction in PCT14 (or the motor's up/down wiring) — rather than in 
 keeps position tracking consistent. `shut_time` too short shows the blind as fully open/closed before
 it physically arrives; too long, the opposite.
 
+### Exact position, separate times and slat angle (optional)
+
+Available from version 1.2.0 for FSB14, FSB61 and FJ62.
+
+**Exact position.** By default the position is cut to whole percent after every run, and the next run
+is calculated from that value. Over several runs without an end position this adds up to a few percent,
+and repeating the same target can move the cover a little each time. `precise_position: true` keeps the
+exact position and lets the add-on calculate the run. Targets 0 and 100 then run into the end position,
+which re-synchronises the cover.
+
+**Separate times.** Many covers go down faster than up. `open_time` sets the time for opening,
+`shut_time` then only applies to closing. Both may have decimals (`24.5`) with the exact position.
+
+**Slat angle.** `tilt_time` is the time the slats need to turn from closed to open. Home Assistant then
+shows a tilt control: 100 = open (as after moving up), 0 = closed (as after moving down).
+
+- Turning the slats also moves the blind by a percent or two; the position shows that.
+- A longer run always leaves the slats fully turned. The add-on does not restore the angle afterwards.
+- After a restart with an unknown angle, open or close the slats fully once.
+
+```yaml
+  - name: Raffstore_Kueche
+    address: 0xFF94CE9C
+    model: eltako/fsb14
+    sender: 0xFFAE7C81
+    shut_time: 24.5
+    open_time: 26
+    tilt_time: 1.5
+```
+
+**Measuring the times.** Set `run_time_sensor: true`. Drive the cover into one end position, start it in
+the other direction and press stop at the moment it arrives; `run_time` shows the seconds. Don't wait
+for it to stop by itself: the actuator then reports its own configured delay, not the travel time.
+For `tilt_time`, close the blind, start it upwards and stop when the slats are fully open.
+
 ## Devices configured by EEP (no model needed)
 
 > Most of these are **decode-only** (read-only) — the add-on listens and publishes their state, so

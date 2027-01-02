@@ -190,6 +190,23 @@ class SqliteDeviceStore:
                 device.update(position=position, position_exact=exact, tilt=tilt)
                 self._write(device)
 
+    def get_bridge_extras(self):
+        """Retained bridge topics used for opt-in features when they were last synced."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT value FROM meta WHERE key = 'bridge_extras'"
+            ).fetchone()
+        return set(json.loads(row[0])) if row else set()
+
+    def set_bridge_extras(self, topics):
+        with self._lock:
+            self._conn.execute("DELETE FROM meta WHERE key = 'bridge_extras'")
+            if topics:
+                self._conn.execute(
+                    "INSERT INTO meta(key, value) VALUES ('bridge_extras', ?)",
+                    (json.dumps(sorted(topics)),),
+                )
+
     def get_extra_topics(self, name):
         """Retained topics the device used for opt-in features when they were last synced."""
         device = self.db_get_device_by_field("name", name)

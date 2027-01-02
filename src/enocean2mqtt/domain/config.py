@@ -142,5 +142,17 @@ class Config(Mapping):
         return as_bool(self._raw.get("run_time_sensor"))
 
     @property
+    def config_check(self) -> bool:
+        return as_bool(self._raw.get("config_check"))
+
+    @property
+    def device_stats(self) -> bool:
+        return as_bool(self._raw.get("device_stats"))
+
+    @property
+    def suggest_unknown(self) -> bool:
+        return as_bool(self._raw.get("suggest_unknown"))
+
+    @property
     def ha_dev_name_in_entity(self) -> bool:
         return as_bool(self._raw.get("ha_dev_name_in_entity"))

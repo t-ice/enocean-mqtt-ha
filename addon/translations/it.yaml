@@ -34,6 +34,32 @@ configuration:
     description: >-
       Ritrasmette i telegrammi per maggiore portata: disattivato (predefinito) o livello 1/2.
       Applicato al transceiver all'avvio; il livello attivo appare come sensore diagnostico.
+  precise_position:
+    name: Posizione esatta delle tapparelle
+    description: >-
+      Mantiene la posizione esatta delle tapparelle Eltako (FSB14, FSB61, FJ62) invece di
+      percentuali intere, così gli errori di arrotondamento non si sommano più. Impostabile per
+      dispositivo con precise_position. Disattivato per impostazione predefinita.
+  run_time_sensor:
+    name: Sensore del tempo di corsa
+    description: >-
+      Aggiunge a ogni tapparella Eltako un sensore con durata e direzione dell'ultimo movimento,
+      utile per misurare il tempo di corsa. Disattivato per impostazione predefinita.
+  config_check:
+    name: Controllo della configurazione
+    description: >-
+      Controlla l'elenco dei dispositivi all'avvio, registra le voci che non possono funzionare e ne
+      mostra il numero in un sensore. Disattivato per impostazione predefinita.
+  device_stats:
+    name: Statistiche per dispositivo
+    description: >-
+      Aggiunge due sensori a ogni dispositivo: telegrammi ricevuti e intervallo medio. Disattivato
+      per impostazione predefinita.
+  suggest_unknown:
+    name: Suggerisci profili per dispositivi sconosciuti
+    description: >-
+      Elenca i mittenti sconosciuti con i possibili profili EEP e un modello per devices.yaml. Nulla
+      viene aggiunto automaticamente. Disattivato per impostazione predefinita.
   secure_psk:
     name: PSK teach-in sicuro (avanzato)
     description: >-

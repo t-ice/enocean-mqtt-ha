@@ -34,6 +34,32 @@ configuration:
     description: >-
       Zendt telegrammen opnieuw uit voor meer bereik: uit (standaard) of niveau 1/2. Wordt bij het
       starten op de transceiver toegepast; het actieve niveau verschijnt als diagnosesensor.
+  precise_position:
+    name: Exacte rolluikpositie
+    description: >-
+      Houdt de positie van Eltako-rolluiken (FSB14, FSB61, FJ62) exact bij in plaats van in hele
+      procenten, zodat afrondingsfouten zich niet meer opstapelen. Per apparaat instelbaar met
+      precise_position. Standaard uit.
+  run_time_sensor:
+    name: Looptijdsensor voor rolluiken
+    description: >-
+      Voegt aan elk Eltako-rolluik een sensor toe met duur en richting van de laatste beweging;
+      handig om de looptijd te meten. Standaard uit.
+  config_check:
+    name: Configuratiecontrole
+    description: >-
+      Controleert de apparatenlijst bij het starten, logt regels die zo niet kunnen werken en toont
+      hun aantal als sensor. Standaard uit.
+  device_stats:
+    name: Apparaatstatistieken
+    description: >-
+      Voegt aan elk apparaat twee sensoren toe: ontvangen telegrammen en gemiddeld interval.
+      Standaard uit.
+  suggest_unknown:
+    name: Profielen voorstellen voor onbekende apparaten
+    description: >-
+      Toont onbekende zenders met mogelijke EEP-profielen en een sjabloon voor devices.yaml. Er
+      wordt niets automatisch toegevoegd. Standaard uit.
   secure_psk:
     name: PSK voor beveiligde teach-in (geavanceerd)
     description: >-
