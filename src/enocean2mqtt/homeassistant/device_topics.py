@@ -24,6 +24,16 @@ from enocean2mqtt.protocol.constants import RORG
 SEEN_TOPIC = "_ha/seen"
 SEEN_SUBTOPIC = "/" + SEEN_TOPIC
 
+# Topics of the opt-in features (not used unless the matching option is on). ``…/set`` are commands.
+POSITION_SET_TOPIC = "_ha/pos/set"
+POSITION_SET_SUBTOPIC = "/" + POSITION_SET_TOPIC
+TILT_TOPIC = "_ha/tilt"
+TILT_SUBTOPIC = "/" + TILT_TOPIC
+TILT_SET_TOPIC = "_ha/tilt/set"
+TILT_SET_SUBTOPIC = "/" + TILT_SET_TOPIC
+RUN_TOPIC = "_ha/run"
+RUN_SUBTOPIC = "/" + RUN_TOPIC
+
 
 def parse_date(value):
     """Parse a ``_DATE_`` value into an aware datetime (None if it isn't one).
@@ -66,6 +76,8 @@ def retained_device_topics(base):
             POSITION_SUBTOPIC,
             SHUT_TIME_SUBTOPIC,
             SEEN_SUBTOPIC,
+            TILT_SUBTOPIC,
+            RUN_SUBTOPIC,
             LEGACY_POSITION_SUBTOPIC,
             LEGACY_SHUT_TIME_SUBTOPIC,
         )

@@ -169,7 +169,39 @@ class SqliteDeviceStore:
         for device in self._all():
             if device.get("address") == address:
                 device["position"] = position
+                # Only valid together with the position they were stored with (set_cover_state).
+                device.pop("position_exact", None)
+                device.pop("tilt", None)
                 self._write(device)
+
+    def get_cover_state(self, address):
+        """``(position, exact position, tilt)`` of a cover; None each if unknown."""
+        device = self.db_get_device_by_address(address) or {}
+        return device.get("position"), device.get("position_exact"), device.get("tilt")
+
+    def set_cover_state(self, address, position, exact, tilt):
+        """Persist a cover's whole-percent position with its unrounded value and slat angle.
+
+        ``position`` stays a whole number, as every version reads it: switching the option off or
+        going back to an older version needs no new calibration.
+        """
+        for device in self._all():
+            if device.get("address") == address:
+                device.update(position=position, position_exact=exact, tilt=tilt)
+                self._write(device)
+
+    def get_extra_topics(self, name):
+        """Retained topics the device used for opt-in features when they were last synced."""
+        device = self.db_get_device_by_field("name", name)
+        return set(device.get("extra_topics") or ()) if device else set()
+
+    def set_extra_topics(self, name, topics):
+        device = self.db_get_device_by_field("name", name)
+        if device:
+            device.pop("extra_topics", None)
+            if topics:
+                device["extra_topics"] = sorted(topics)
+            self._write(device)
 
     def get_last_seen(self, name):
         """A device's persisted last-received ``{"_DATE_": …, "_RSSI_": …}`` (None if unknown).

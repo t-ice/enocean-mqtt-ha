@@ -290,6 +290,10 @@ class EnoceanDaemon:
         await self.subscribe(sensor.name + "/req/#")
         return sensor
 
+    async def command(self, topic, fields):
+        """Execute a device command like one received on *topic* (``<sensor>/req``)."""
+        await self._inbound.handle_json(topic, fields)
+
     @property
     def bus(self):
         """The MQTT gateway (message bus) this daemon publishes/subscribes through."""
@@ -324,7 +328,7 @@ class EnoceanDaemon:
         if self.overlay is not None:
             await self.overlay.after_connect()
 
-    async def _handle_mqtt(self, topic, payload):
+    async def _handle_mqtt(self, topic, payload, retain=False):
         """Handle one PUBLISH message; an error in it is logged and skipped, never fatal.
 
         Payloads come from automations and templates. Before this guard, one malformed command
@@ -332,17 +336,19 @@ class EnoceanDaemon:
         errors (``MqttError``) still propagate, so the reconnect loop keeps working.
         """
         try:
-            await self._dispatch_mqtt(topic, payload)
+            await self._dispatch_mqtt(topic, payload, retain)
         except aiomqtt.MqttError:
             raise
         except Exception:
             self._processing_errors += 1
             logger.exception("Error handling MQTT message on %s — message ignored", topic)
 
-    async def _dispatch_mqtt(self, topic, payload):
+    async def _dispatch_mqtt(self, topic, payload, retain=False):
         """Dispatch a PUBLISH message received from the MQTT server."""
         # An overlay may claim a message (e.g. HA system/discovery-delete topics) before dispatch.
-        if self.overlay is not None and await self.overlay.intercept_inbound(topic, payload):
+        if self.overlay is not None and await self.overlay.intercept_inbound(
+            topic, payload, retain
+        ):
             return
         logger.debug("Got MQTT message: %s", topic)
         if payload is not None and len(payload) > _MAX_MQTT_PAYLOAD:
@@ -765,7 +771,9 @@ class EnoceanDaemon:
         """Handle the broker side: announce availability, subscribe, consume inbound messages."""
         await self._on_broker_connected()
         async for message in self._client.messages:
-            await self._handle_mqtt(message.topic.value, message.payload)
+            await self._handle_mqtt(
+                message.topic.value, message.payload, retain=bool(getattr(message, "retain", False))
+            )
 
     def _build_stats(self, window_seconds):
         """Assemble the bridge/stats health document (window_seconds → telegrams_per_min)."""

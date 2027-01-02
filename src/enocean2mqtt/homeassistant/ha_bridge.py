@@ -33,6 +33,7 @@ from enocean2mqtt.homeassistant.cover import (
     SHUT_TIME_SUBTOPIC,
     update_cover_position,
 )
+from enocean2mqtt.homeassistant.cover_control import CoverControl
 from enocean2mqtt.homeassistant.device_topics import (
     SEEN_SUBTOPIC,
     is_newer,
@@ -147,6 +148,12 @@ class HomeAssistantBridge:
         # Compose the base daemon and register this bridge as its lifecycle overlay.
         self._daemon = EnoceanDaemon(config, sensors)
         self._daemon.overlay = self
+        # Opt-in cover features; holds no cover (and does nothing) unless an option asks for it.
+        self._covers = CoverControl(self._daemon, self._devmgr, config, self._COVER_MODELS)
+        for sensor in self._daemon.sensors:
+            # Fractions of a second only count for the exact position (1.1.1 always cut them off).
+            if sensor.shut_time is not None and not self._covers.options(sensor).precise:
+                sensor["shut_time"] = int(sensor.shut_time)
         # Disable Teach-in on startup (the LEARN button re-enables it).
         self._daemon.teach_in = False
         logger.info("Auto Teach-in is %s", "enabled" if self._daemon.teach_in else "disabled")
@@ -159,6 +166,7 @@ class HomeAssistantBridge:
             self._mqtt_discovery_prefix,
             self._dev_name_in_entity,
             self._decorate_discovery,
+            self._customize_entities,
         )
 
         # Secure telegrams: persist advanced rolling codes durably, and restore them at startup so a
@@ -405,9 +413,12 @@ class HomeAssistantBridge:
             # The transceiver keeps running while the broker is away, so covers may have moved
             # meanwhile: the store has their position, the broker missed it.
             await self._publish_cover_positions()
+            await self._covers.republish()
             await self._publish_last_seen()
             return
+        await self._covers.subscribe()
         await self._sync_sensor_discovery()
+        await self._sync_extra_topics()
         if self._daemon.enocean_sender is None:
             # The transceiver hasn't reported a Base ID (see before_connect's timeout). The LEARN
             # button and bridge-stats entities are keyed on it: they follow once it arrives (see
@@ -420,6 +431,7 @@ class HomeAssistantBridge:
             )
         await self._publish_cover_shut_times()
         await self._publish_cover_positions()
+        await self._covers.republish()
         await self._publish_last_seen()
         self._first_mqtt_connect = False
         # Only after the flag flips: a Base ID arriving from here on is handled by the late task,
@@ -445,10 +457,12 @@ class HomeAssistantBridge:
             self._system_entities_published = False  # retried on the next connect
             raise
 
-    async def intercept_inbound(self, topic, payload) -> bool:
+    async def intercept_inbound(self, topic, payload, retain=False) -> bool:
         """Claim system + discovery-delete topics; return True if handled (base skips dispatch)."""
         if "/__system" in topic:
             await self._handle_system_msg(topic, payload)
+            return True
+        if await self._covers.handle(topic, payload, retain):
             return True
         if await self._intercept_seen_seed(topic, payload):
             return True
@@ -588,6 +602,27 @@ class HomeAssistantBridge:
                     new,
                 )
         await self._prune_deleted_devices(known_uids, in_use)
+
+    def _customize_entities(self, sensor, entities):
+        """Let the opt-in features adapt a device's discovery entities."""
+        self._covers.customize(sensor, entities)
+
+    async def _sync_extra_topics(self):
+        """Clear the retained topics of opt-in features a device no longer uses.
+
+        The store remembers them per device; a device that never used one is not touched.
+        """
+        wanted = self._covers.extra_topics()
+        for base in dict.fromkeys(
+            device_base_name(s.name) if s.model else s.name for s in self._daemon.sensors
+        ):
+            topics = wanted.get(base, set())
+            stored = self._devmgr.get_extra_topics(base)
+            if topics == stored:
+                continue
+            for topic in sorted(stored - topics):
+                await self._daemon.publish(topic, "", retain=True)
+            self._devmgr.set_extra_topics(base, topics)
 
     async def _publish_cover_shut_times(self):
         """Publish each cover's configured run time as a retained attribute (single source of truth
@@ -1044,6 +1079,12 @@ class HomeAssistantBridge:
         (see :meth:`_publish_cover_position`).
         """
         address = sensor.address
+        exact_pos = await self._covers.on_telegram(sensor, mqtt_json)
+        if self._covers.options(sensor).precise:
+            if exact_pos is not None:
+                mqtt_json["POS"] = exact_pos
+                await self._publish_cover_position(device_base_name(sensor.name), exact_pos)
+            return
         pos = update_cover_position(
             self._devmgr.get_position(address),
             mqtt_json.get("_RAW_DATA_"),

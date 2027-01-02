@@ -132,6 +132,15 @@ class Config(Mapping):
     def mqtt_discovery_prefix(self) -> str:
         return self._raw.get("mqtt_discovery_prefix", "homeassistant/")
 
+    # Opt-in features (all off by default)
+    @property
+    def precise_position(self) -> bool:
+        return as_bool(self._raw.get("precise_position"))
+
+    @property
+    def run_time_sensor(self) -> bool:
+        return as_bool(self._raw.get("run_time_sensor"))
+
     @property
     def ha_dev_name_in_entity(self) -> bool:
         return as_bool(self._raw.get("ha_dev_name_in_entity"))

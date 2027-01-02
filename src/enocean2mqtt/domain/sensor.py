@@ -38,6 +38,10 @@ _CONFIG_FIELDS = (
     "persistent",
     "ignore",
     "shut_time",
+    "open_time",
+    "tilt_time",
+    "precise_position",
+    "run_time_sensor",
     "virtual",
     "security",
     "key",
@@ -46,6 +50,8 @@ _CONFIG_FIELDS = (
     "key_snd",
     "rlc_snd",
 )
+# Per-device settings of opt-in features, handed on to every sensor a model device expands into.
+OPTIONAL_FEATURE_KEYS = ("open_time", "tilt_time", "precise_position", "run_time_sensor")
 # Runtime scratch set/cleared per send by the inbound router (not configuration).
 _RUNTIME_FIELDS = ("learn", "raw_data", "data")
 
@@ -162,7 +168,7 @@ class Sensor(MutableMapping):
         return self._d.get("ignore")
 
     @property
-    def shut_time(self) -> int | None:
+    def shut_time(self) -> float | None:
         return self._d.get("shut_time")
 
     @property

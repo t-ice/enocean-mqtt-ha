@@ -12,7 +12,7 @@ import copy
 import logging
 
 from enocean2mqtt.config import as_bool
-from enocean2mqtt.domain.sensor import Sensor
+from enocean2mqtt.domain.sensor import OPTIONAL_FEATURE_KEYS, Sensor
 
 logger = logging.getLogger("enocean2mqtt.homeassistant.sensor_expander")
 
@@ -84,6 +84,9 @@ class SensorExpander:
             # Pass the configured shutter run time on so the daemon can compute the cover position.
             if cur_model.get("shut_time") is not None:
                 new_sens["shut_time"] = cur_model.get("shut_time")
+            for key in OPTIONAL_FEATURE_KEYS:
+                if cur_model.get(key) is not None:
+                    new_sens[key] = cur_model.get(key)
             new_sens["manufacturer"] = manufacturer
             new_sens["model"] = model
             new_sens["rorg"] = int(new_sens["rorg"], 0)
