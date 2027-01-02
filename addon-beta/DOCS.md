@@ -4,6 +4,10 @@ Test versions of the **EnOcean MQTT for Home Assistant** add-on. Expect bugs; us
 you just want things to work. Options, `devices.yaml` and MQTT topics are described in the
 [documentation](https://t-ice.github.io/enocean-mqtt-ha/); what is new is in the *Changelog*.
 
+The new options are described in the documentation of the beta:
+[optional features](https://github.com/t-ice/enocean-mqtt-ha/blob/release/1.2.0/wiki/Configuration-(devices.yaml).md#optional-features) and
+[exact position, separate times and slat angle](https://github.com/t-ice/enocean-mqtt-ha/blob/release/1.2.0/wiki/Supported-Devices.md#exact-position-separate-times-and-slat-angle-optional).
+
 > **Never run the stable and the beta add-on at the same time.** They use the same transceiver, the
 > same MQTT client and the same topics, and would keep disconnecting each other.
 
