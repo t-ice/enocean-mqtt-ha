@@ -96,6 +96,38 @@ version when ready. `release.yml`'s guard **requires the tag to equal `addon/con
      `ghcr.io/t-ice/{amd64,aarch64}-enocean-mqtt-ha:1.1.0` + `:latest` with a signed provenance
      attestation.
 
+## Beta releases
+
+The store has no beta channel: a beta version in `addon/config.yaml` on `master` would be offered to
+every user as a normal update. Betas therefore ship as a second add-on, **EnOcean MQTT for Home
+Assistant (Beta)**, in `addon-beta/`. It is metadata only — same image repositories, `Dockerfile` and
+`run.sh` — with its own slug, version and `/data`.
+
+The beta **code** stays on a `release/<x.y.0>` branch; `master` only ever receives the `addon-beta/`
+folder, so stable hotfixes keep branching off `master`.
+
+1. On `release/1.2.0`, run `tools/sync-beta-addon.sh 1.2.0-beta.1`. It regenerates `addon-beta/` from
+   `addon/` (options, translations, AppArmor profile). Add a section to `addon-beta/CHANGELOG.md`,
+   review, commit, push, wait for CI. Leave the version in `addon/config.yaml` unchanged.
+2. Tag and publish as a **pre-release**:
+   ```bash
+   git tag -a v1.2.0-beta.1 -m "Release 1.2.0-beta.1"
+   git push origin v1.2.0-beta.1
+   gh release create v1.2.0-beta.1 --prerelease --title "1.2.0-beta.1" --notes-file notes.md
+   ```
+   `tools/check-release.sh` (run by `release.yml`) rejects a beta that is not a pre-release, a stable
+   release that is one, and a tag that does not match its `config.yaml`. `latest` stays put.
+3. **After the images are published**, bring only the folder to `master` by PR — the store reads
+   `master`, and a version without an image fails to install:
+   ```bash
+   git switch -c chore/beta-1.2.0-beta.1 origin/master
+   git checkout v1.2.0-beta.1 -- addon-beta
+   ```
+
+When the betas are good, bump `addon/config.yaml` on the release branch, merge it to `master` and
+release `v1.2.0` as above. The first time, the PR in step 3 also needs the CI, script and test changes
+that came with `addon-beta/`.
+
 ### First release only — make the GHCR packages public
 
 New GHCR packages are **private by default**, so installs fail until you flip them once:
